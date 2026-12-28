@@ -271,6 +271,39 @@ home = function(){
     li.append(b);
   });
 }
+  const PARTS = ['A','B','C','D','No error'];
+
+function errorQuiz(){
+  if(!S.errors.length) return alert('Save at least one question first.');
+  const qs=mix(S.errors).slice(0,20); let i=0, score=0;
+  (function ask(){
+    app.innerHTML='';
+    if(i===qs.length){
+      el('h1',`${score} of ${qs.length} correct`);
+      el('button','Practise again',errorQuiz); el('button','Back',errorMenu);
+      return;
+    }
+    const item=qs[i]; el('p',`Question ${i+1} of ${qs.length}. Which part has the error?`);
+    el('p',item.q).style.whiteSpace='pre-wrap';
+    let answered=false; const btns=[];
+    PARTS.forEach(o=>btns.push(el('button',o,e=>{
+      if(answered) return; answered=true;
+      if(o===item.a) score++; else e.target.className='no';
+      btns[PARTS.indexOf(item.a)].className='ok';
+      if(item.x) el('button','Show explanation',ev=>{
+        const p=document.createElement('p'); p.textContent=item.x; p.style.whiteSpace='pre-wrap';
+        ev.target.replaceWith(p);
+      });
+      el('button','Next',()=>{ i++; ask() });
+    })));
+    el('button','Stop',errorMenu);
+  })();
+}
+const errorHome = home;
+home = function(){
+  errorHome();
+  app.insertBefore(el('button','🔍 Error detection',errorMenu), app.querySelector('h2'));
+};
 
   //add calender
   const calHome = home;
