@@ -271,5 +271,40 @@ home = function(){
     li.append(b);
   });
 }
+
+  //add calender
+  const calHome = home;
+home = function(){
+  calHome();
+  const grid=app.querySelector('.days'), title=grid.previousElementSibling;
+  const today=day(); let [y,m]=today.split('-').map(Number);
+  grid.style.gridTemplateColumns='repeat(7,1fr)';
+  const nav=document.createElement('div'); nav.style.cssText='display:flex;gap:8px';
+  grid.after(nav);
+  function cell(text,css){
+    const c=document.createElement('div'); c.textContent=text;
+    c.style.cssText='text-align:center;border-radius:6px;border:2px solid transparent;'+(css||'');
+    grid.append(c); return c;
+  }
+  function draw(){
+    grid.innerHTML='';
+    title.textContent=new Date(Date.UTC(y,m-1,1)).toLocaleDateString('en-IN',{month:'long',year:'numeric',timeZone:'UTC'});
+    ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>cell(d,'font-weight:bold'));
+    for(let i=new Date(Date.UTC(y,m-1,1)).getUTCDay(); i>0; i--) cell('');
+    const last=new Date(Date.UTC(y,m,0)).getUTCDate();
+    for(let n=1;n<=last;n++){
+      const d=`${y}-${String(m).padStart(2,'0')}-${String(n).padStart(2,'0')}`;
+      const c=cell(n,'border-color:var(--rule);');
+      if(S.done.includes(d)) c.className='ok';
+      if(d===today){ c.style.borderColor='var(--red)'; c.style.fontWeight='bold' }
+    }
+  }
+  [['◀ Previous',-1],['Next ▶',1]].forEach(([text,step])=>{
+    const b=document.createElement('button'); b.textContent=text;
+    b.onclick=()=>{ const d=new Date(Date.UTC(y,m-1+step,1)); y=d.getUTCFullYear(); m=d.getUTCMonth()+1; draw() };
+    nav.append(b);
+  });
+  draw();
+};
 pass?load():login('');
 </script></body></html>
