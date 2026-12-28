@@ -95,9 +95,9 @@ function task(n){
 async function finish(n,score,total){
   const t=day(), d=S.days[t]||(S.days[t]={});
   if(!d['t'+n]){ d['t'+n]=true; S.points+=score }
-  if(d.t1&&d.t2&&!S.done.includes(t)) S.done.push(t);
+  if(d.t1&&d.t2&&d.t3&&!S.done.includes(t)) S.done.push(t);
   await save(); app.innerHTML='';
-  el('h1',`${score} of ${total} correct`); el('p',S.done.includes(t)?'Today’s streak is complete.':'One more task to go.'); el('button','Back to home',home);
+  el('h1',`${score} of ${total} correct`); el('p',S.done.includes(t)?'Today’s streak is complete.':'ome tasks are still left.'); el('button','Back to home',home);
 }
 async function remind(){
   if(!('PushManager' in window)) return alert('On iPhone: open in Safari, Share, Add to Home Screen, then open the app from that icon.');
@@ -212,11 +212,7 @@ function prepQuiz(){
   const qs=mix(S.preps).slice(0,20); let i=0, score=0;
   (function ask(){
     app.innerHTML='';
-    if(i===qs.length){
-      el('h1',`${score} of ${qs.length} correct`);
-      el('button','Practise again',prepQuiz); el('button','Back',prepMenu);
-      return;
-    }
+        if(i===qs.length) return finish(3,score,qs.length);
     const q=qs[i]; el('p',`Question ${i+1} of ${qs.length}`);
     el('h2',`${q.w} ____`); el('p',`(${q.m})`);
     const same=S.preps.filter(y=>y.w.toLowerCase()===q.w.toLowerCase()).map(y=>y.p);
@@ -234,6 +230,14 @@ const prepHome = home;
 home = function(){
   prepHome();
   app.insertBefore(el('button','📘 Fixed prepositions',prepMenu), app.querySelector('h2'));
+};
+  //add 3 daily tasks
+  const taskHome = home;
+home = function(){
+  taskHome();
+  const done=(S.days[day()]||{}).t3;
+  const b=el('button',(done?'✅':'⬜')+' Task 3: 20 preposition questions',prepQuiz);
+  [...app.querySelectorAll('button')].find(x=>x.textContent.includes('Task 2')).after(b);
 };
 pass?load():login('');
 </script></body></html>
