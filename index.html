@@ -176,5 +176,64 @@ home = function(){
   wordHome();
   app.insertBefore(el('button','⚡ Speed math',mathMenu), app.querySelector('h2'));
 };
+
+  //Add fixed preposition
+  const PREPS = ['in','on','at','of','to','for','with','by','from','about','into','over','against','upon','after','under'];
+
+function prepMenu(){
+  S.preps = S.preps || [];
+  app.innerHTML='';
+  el('h1','Fixed prepositions');
+  el('button','Start practice',prepQuiz);
+  const box=el('textarea'); box.rows=6;
+  box.placeholder='One per line:\nabide by (to follow rules)\ngood at (skilled in)';
+  el('button','Save',async()=>{
+    const bad=[];
+    for(const line of box.value.split('\n').filter(x=>x.trim())){
+      const x=line.trim().match(/^(.+?)\s+([a-z]+)\s*[(（](.+)[)）]$/i);
+      if(!x){ bad.push(line); continue }
+      const w=x[1], p=x[2].toLowerCase(), m=x[3].trim();
+      if(!S.preps.some(y=>y.w.toLowerCase()===w.toLowerCase() && y.p===p)) S.preps.push({w,p,m});
+    }
+    await save(); prepMenu();
+    if(bad.length) alert('Skipped (use: word preposition (meaning)):\n'+bad.join('\n'));
+  });
+  el('button','Back to home',home);
+  el('h2',`Saved: ${S.preps.length}`);
+  [...S.preps].reverse().forEach(x=>{
+    const li=el('li',`${x.w} ${x.p} (${x.m})`), b=document.createElement('button');
+    b.textContent='Delete';
+    b.onclick=async()=>{ if(confirm('Delete?')){ S.preps.splice(S.preps.indexOf(x),1); await save(); prepMenu() } };
+    li.append(b);
+  });
+}
+function prepQuiz(){
+  if(!S.preps.length) return alert('Save at least one phrase first.');
+  const qs=mix(S.preps).slice(0,20); let i=0, score=0;
+  (function ask(){
+    app.innerHTML='';
+    if(i===qs.length){
+      el('h1',`${score} of ${qs.length} correct`);
+      el('button','Practise again',prepQuiz); el('button','Back',prepMenu);
+      return;
+    }
+    const q=qs[i]; el('p',`Question ${i+1} of ${qs.length}`);
+    el('h2',`${q.w} ____`); el('p',`(${q.m})`);
+    const same=S.preps.filter(y=>y.w.toLowerCase()===q.w.toLowerCase()).map(y=>y.p);
+    let answered=false; const btns=[];
+    mix([q.p,...mix(PREPS.filter(p=>!same.includes(p))).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
+      if(answered) return; answered=true;
+      if(o===q.p) score++; else e.target.className='no';
+      btns.find(b=>b.textContent===q.p).className='ok';
+      el('button','Next',()=>{ i++; ask() });
+    })));
+    el('button','Stop',prepMenu);
+  })();
+}
+const prepHome = home;
+home = function(){
+  prepHome();
+  app.insertBefore(el('button','📘 Fixed prepositions',prepMenu), app.querySelector('h2'));
+};
 pass?load():login('');
 </script></body></html>
