@@ -239,5 +239,37 @@ home = function(){
   const b=el('button',(done?'✅':'⬜')+' Task 3: 20 preposition questions',prepQuiz);
   [...app.querySelectorAll('button')].find(x=>x.textContent.includes('Task 2')).after(b);
 };
+
+  //Add Error Detection
+  function errorMenu(){
+  S.errors = S.errors || [];
+  app.innerHTML='';
+  el('h1','Error detection');
+  el('button','Start practice',errorQuiz);
+  const box=el('textarea'); box.rows=12;
+  box.placeholder='Sentence (A) / ... / No error (E)\nAnswer: B\nExplanation: optional\n---\nNext sentence\nAnswer: E';
+  el('button','Save all questions',async()=>{
+    let saved=0; const bad=[];
+    for(const block of box.value.split(/^\s*---+\s*$/m).filter(b=>b.trim())){
+      const m=block.match(/^\s*(?:Correct )?Answer\s*:\s*(No error|[A-E])\s*$/im);
+      const q=m ? block.slice(0,m.index).trim() : '';
+      if(!q){ bad.push(block.trim()); continue }
+      const a=m[1].length>1 || m[1].toUpperCase()==='E' ? 'No error' : m[1].toUpperCase();
+      const x=block.slice(m.index+m[0].length).replace(/^\s*Explanation\s*:/i,'').trim();
+      if(!S.errors.some(y=>y.q===q)){ S.errors.push({q,a,x}); saved++ }
+    }
+    await save(); errorMenu();
+    app.querySelector('textarea').value=bad.join('\n---\n');
+    alert(`Saved ${saved}.`+(bad.length?` ${bad.length} not saved. Check the Answer line in the box.`:''));
+  });
+  el('button','Back to home',home);
+  el('h2',`Saved: ${S.errors.length}`);
+  [...S.errors].reverse().forEach(item=>{
+    const li=el('li',item.q.slice(0,60)+'…'), b=document.createElement('button');
+    b.textContent='Delete';
+    b.onclick=async()=>{ if(confirm('Delete?')){ S.errors.splice(S.errors.indexOf(item),1); await save(); errorMenu() } };
+    li.append(b);
+  });
+}
 pass?load():login('');
 </script></body></html>
