@@ -15,7 +15,7 @@ input,textarea{width:100%}.ok{background:var(--mark)}.no{border-color:var(--red)
 li button{display:inline;width:auto;padding:0 8px;margin-left:8px;border:0;color:var(--red)}
 </style></head><body><main id="app">Loading…</main>
 <script>
-const API = 'PASTE_YOUR_WORKER_URL'; // no slash at the end
+const API = 'https://wordstreak.cse-shroff.workers.dev'; // no slash at the end
 const $ = id => document.getElementById(id), app = $('app');
 let pass = localStorage.pass || '', S, vapid;
 const day = (d = new Date()) => d.toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});
