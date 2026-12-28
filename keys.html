@@ -1,0 +1,4 @@
+<!doctype html><meta name="viewport" content="width=device-width"><pre id="o" style="white-space:pre-wrap;word-break:break-all"></pre>
+<script>(async()=>{const k=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign']);
+const raw=await crypto.subtle.exportKey('raw',k.publicKey),j=await crypto.subtle.exportKey('jwk',k.privateKey);
+o.textContent='VAPID_PUBLIC:\n'+btoa(String.fromCharCode(...new Uint8Array(raw))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')+'\n\nVAPID_PRIVATE:\n'+j.d})()</script>

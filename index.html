@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Word Streak</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Literata:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#f7faff;--rule:#d8e4f5;--ink:#172a57;--red:#c8404a;--mark:#ffe66b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#101a33;--rule:#243559;--ink:#e8eefc;--red:#ff7b84;--mark:#6b5a00}}
+body{margin:0;background:repeating-linear-gradient(var(--paper) 0 31px,var(--rule) 31px 32px);color:var(--ink);font:17px/32px Literata,Georgia,serif}
+main{max-width:520px;min-height:100vh;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px 40px 36px;border-left:2px solid var(--red)}
+h1,h2{margin:16px 0}h1 span{background:var(--mark);padding:0 8px}
+button,input,textarea{font:inherit;color:inherit;background:var(--paper);border:2px solid var(--ink);border-radius:6px;padding:6px 12px;box-sizing:border-box}
+button{display:block;width:100%;margin:8px 0;text-align:left;cursor:pointer}
+input,textarea{width:100%}.ok{background:var(--mark)}.no{border-color:var(--red);text-decoration:line-through}
+.days{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.days i{height:20px;border:1px solid var(--ink)}
+li button{display:inline;width:auto;padding:0 8px;margin-left:8px;border:0;color:var(--red)}
+</style></head><body><main id="app">Loading…</main>
+<script>
+const API = 'PASTE_YOUR_WORKER_URL'; // no slash at the end
+const $ = id => document.getElementById(id), app = $('app');
+let pass = localStorage.pass || '', S, vapid;
+const day = (d = new Date()) => d.toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'});
+const diff = (a,b) => (Date.parse(b) - Date.parse(a)) / 864e5;
+const mix = a => { a = [...a]; for (let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]} return a };
+const el = (tag, text, click) => { const e=document.createElement(tag); e.textContent=text||''; if(click)e.onclick=click; app.append(e); return e };
+const call = (path, method='GET', body) => fetch(API+path,{method,headers:{Authorization:'Bearer '+pass},body:body&&JSON.stringify(body)})
+  .then(r => { if(!r.ok) throw r.status; return r.json() });
+
+function login(msg){
+  app.innerHTML='<h1><span>Word Streak</span></h1><input id="p" type="password" placeholder="Your password">';
+  el('button','Log in',()=>{pass=$('p').value;load()}); el('p',msg);
+}
+async function load(){
+  try{ const r=await call('/data'); S=r.state; vapid=r.vapid; localStorage.pass=pass; home() }
+  catch(e){ login(e===401?'Wrong password.':'Cannot reach the server. Check your internet and the Worker URL.') }
+}
+async function save(){
+  try{ await call('/data','PUT',S) }catch(e){ alert('Not saved. Check your internet, then tap OK to retry.'); return save() }
+}
+function streak(){
+  let n=0, prev;
+  for(const d of S.done){ n = prev && diff(prev,d)<=4 ? n+1 : 1; prev=d }
+  return prev && diff(prev,day())<=4 ? n : 0;
+}
+function home(){
+  const t=day(), today=S.days[t]||{}, added=S.words.filter(w=>w.d===t).length;
+  app.innerHTML='';
+  el('h1').append(Object.assign(document.createElement('span'),{textContent:`🔥 ${streak()} day streak`}));
+  el('p',`${S.points} points. ${S.words.length} words saved, ${added} added today.`);
+  el('button',(today.t1?'✅':'⬜')+' Task 1: recent words',()=>task(1));
+  el('button',(today.t2?'✅':'⬜')+' Task 2: 20 questions from all words',()=>task(2));
+  el('h2','Add words');
+  const box=el('textarea'); box.rows=5; box.placeholder='One per line:\nbrief - short in time\nvivid - very bright and clear';
+  el('button','Save words',async()=>{
+    let bad=[];
+    for(const line of box.value.split('\n').filter(x=>x.trim())){
+      const m=line.match(/^(.+?)\s*(?:\s-\s|:|=|–)\s*(.+)$/);
+      if(!m){bad.push(line);continue}
+      const w=m[1].trim();
+      if(!S.words.some(x=>x.w.toLowerCase()===w.toLowerCase())) S.words.push({w,m:m[2].trim(),d:t});
+    }
+    await save(); home(); if(bad.length) alert('Skipped (use word - meaning):\n'+bad.join('\n'));
+  });
+  el('h2','Last 30 days');
+  const g=el('div'); g.className='days';
+  for(let i=29;i>=0;i--){const d=day(new Date(Date.now()-i*864e5)),c=document.createElement('i');c.title=d;if(S.done.includes(d))c.className='ok';g.append(c)}
+  el('button','Turn on daily reminder',remind);
+  el('button','Send test reminder',()=>call('/test','POST').then(r=>alert(r.sent?'Sent.':'Not sent (code '+r.status+'). Turn on the reminder first.')));
+  el('h2','My words'); const ul=el('ul');
+  [...S.words].reverse().forEach(x=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=`${x.w}: ${x.m}`;b.textContent='Delete';
+    b.onclick=async()=>{if(confirm('Delete '+x.w+'?')){S.words.splice(S.words.indexOf(x),1);await save();home()}};li.append(b);ul.append(li)});
+}
+function task(n){
+  const t=day(), meanings=[...new Set(S.words.map(w=>w.m))];
+  if(meanings.length<4) return alert('Add at least 4 words with different meanings first.');
+  let list=S.words;
+  if(n===1){ // yesterday, or the last day you added words
+    const last=S.words.map(w=>w.d).filter(d=>d<t).sort().pop()||t;
+    list=S.words.filter(w=>w.d===last);
+  }
+  const qs=mix(list).slice(0, n===2?20:list.length); let i=0, score=0;
+  (function ask(){
+    app.innerHTML='';
+    if(i===qs.length) return finish(n,score,qs.length);
+    const q=qs[i]; el('p',`Question ${i+1} of ${qs.length}`); el('h2',q.w);
+    let answered=false; const btns=[];
+    mix([q.m,...mix(meanings.filter(m=>m!==q.m)).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
+      if(answered)return; answered=true;
+      if(o===q.m)score++; else e.target.className='no';
+      btns.find(b=>b.textContent===q.m).className='ok';
+      el('button','Next',()=>{i++;ask()});
+    })));
+    el('button','Back to home',home);
+  })();
+}
+async function finish(n,score,total){
+  const t=day(), d=S.days[t]||(S.days[t]={});
+  if(!d['t'+n]){ d['t'+n]=true; S.points+=score }
+  if(d.t1&&d.t2&&!S.done.includes(t)) S.done.push(t);
+  await save(); app.innerHTML='';
+  el('h1',`${score} of ${total} correct`); el('p',S.done.includes(t)?'Today’s streak is complete.':'One more task to go.'); el('button','Back to home',home);
+}
+async function remind(){
+  if(!('PushManager' in window)) return alert('On iPhone: open in Safari, Share, Add to Home Screen, then open the app from that icon.');
+  if(await Notification.requestPermission()!=='granted') return alert('Allow notifications in your phone settings.');
+  const reg=await navigator.serviceWorker.ready;
+  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapid});
+  S.sub=sub.toJSON(); await save(); alert('Reminder is on.');
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+pass?load():login('');
+</script></body></html>
