@@ -3,7 +3,6 @@
 <title>Word Streak</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Literata:wght@400;700&display=swap" rel="stylesheet">
 <style>
-<style>
 :root{color-scheme:light;--bg:#f3f4fb;--card:#fff;--ink:#1d2140;--rule:#dfe1f0;--accent:#4f46e5;--red:#d63d4a;--mark:#c9f2d5}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1120;--card:#1a1d31;--ink:#eceefb;--rule:#2e3250;--accent:#8b85ff;--red:#ff7b84;--mark:#1f5c38}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
@@ -24,7 +23,7 @@ input,textarea{width:100%;margin:6px 0}
 ul{padding:0;list-style:none}
 li{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:10px 14px;background:var(--card);border-radius:12px;list-style:none}
 li button{width:auto;flex:none;margin:0;padding:4px 10px;border:0;box-shadow:none;color:var(--red);font-size:14px}
-</style>
+</style></head><body><main id="app">Loading…</main>
 <script>
 const API = 'https://wordstreak.cse-shroff.workers.dev'; // no slash at the end
 const $ = id => document.getElementById(id), app = $('app');
@@ -108,7 +107,7 @@ async function finish(n,score,total){
   if(!d['t'+n]){ d['t'+n]=true; S.points+=score }
   if(d.t1&&d.t2&&d.t3&&!S.done.includes(t)) S.done.push(t);
   await save(); app.innerHTML='';
-  el('h1',`${score} of ${total} correct`); el('p',S.done.includes(t)?'Today’s streak is complete.':'ome tasks are still left.'); el('button','Back to home',home);
+  el('h1',`${score} of ${total} correct`); el('p',S.done.includes(t)?'Today’s streak is complete.':'Some tasks are still left.'); el('button','Back to home',home);
 }
 async function remind(){
   if(!('PushManager' in window)) return alert('On iPhone: open in Safari, Share, Add to Home Screen, then open the app from that icon.');
@@ -219,7 +218,7 @@ function prepMenu(){
   });
 }
 function prepQuiz(){
-  if(!S.preps.length) return alert('Save at least one phrase first.');
+  if(!S.preps?.length) return alert('Save at least one phrase first.');
   const qs=mix(S.preps).slice(0,20); let i=0, score=0;
   (function ask(){
     app.innerHTML='';
@@ -317,7 +316,6 @@ home = function(){
 };
 
   //add calender
- //add calender
 document.head.insertAdjacentHTML('beforeend',`<style>
 .cal{background:var(--card,var(--paper));border:1px solid var(--rule);border-radius:14px;padding:10px;font:13px/1.4 system-ui,sans-serif;max-width:360px;margin:auto}
 .cal .stats,.cal .top{display:flex;justify-content:space-between;align-items:center;text-align:center}
