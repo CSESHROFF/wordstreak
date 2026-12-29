@@ -362,5 +362,17 @@ home = function(){
   }
   draw();
 };
+//add log out
+async function logout(){
+  if(!confirm('Log out?')) return;
+  try{ // stop this account's reminders on this device
+    const reg=await navigator.serviceWorker?.getRegistration();
+    const sub=await reg?.pushManager?.getSubscription();
+    if(sub && S.sub && S.sub.endpoint===sub.endpoint){ S.sub=null; await save() }
+  }catch(e){}
+  localStorage.removeItem('pass'); pass=''; S=undefined; login('');
+}
+const logoutHome = home;
+home = function(){ logoutHome(); el('button','🚪 Log out',logout) };
 pass?load():login('');
 </script></body></html>
