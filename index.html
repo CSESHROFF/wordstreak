@@ -296,7 +296,12 @@ function errorQuiz(mode){
       return;
     }
     const item=qs[i]; el('p',`Question ${i+1} of ${qs.length}. Which part has the error?`);
-    el('p',item.q).style.whiteSpace='pre-wrap';
+   const qp=el('p'); qp.style.whiteSpace='pre-wrap';
+item.q.split(/(\([A-E]\))/).forEach(part=>{
+  const s=document.createElement('span'); s.textContent=part;
+  if(/^\([A-E]\)$/.test(part)) s.style.cssText='color:#e8590c;font-weight:700';
+  qp.append(s);
+});
     let answered=false; const btns=[];
     PARTS.forEach(o=>btns.push(el('button',o,e=>{
       if(answered) return; answered=true;
