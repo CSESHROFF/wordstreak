@@ -373,6 +373,11 @@ async function logout(){
   localStorage.removeItem('pass'); pass=''; S=undefined; login('');
 }
 const logoutHome = home;
-home = function(){ logoutHome(); el('button','🚪 Log out',logout) };
+home = function(){
+  logoutHome();
+  const b=el('button','Log out',logout);
+  b.style.cssText='width:auto;margin:0 0 6px auto;padding:3px 10px;font-size:12px;border-radius:8px';
+  app.prepend(b);
+};
 pass?load():login('');
 </script></body></html>
