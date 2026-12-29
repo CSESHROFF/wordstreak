@@ -264,6 +264,7 @@ home = function(){
 
   //Add Error Detection
   function errorMenu(){
+  grammarMode=false;
   S.errors = S.errors || [];
   app.innerHTML='';
   el('h1','Error detection');
@@ -320,33 +321,38 @@ let setTimed=false;
 function chooseTime(n){
   app.innerHTML='';
   el('h1',`Set ${n+1}`);
+  el('button','← Back',errorSets);
   el('button','⏱ With time limit (30 sec per question)',()=>{setTimed=true;errorQuiz(n)});
   el('button','🧘 Without time limit',()=>{setTimed=false;errorQuiz(n)});
-  el('button','Back',errorSets);
 }
+// book questions start with "Book set"
+let grammarMode=false;
+const pool=()=>grammarMode ? S.errors.filter(e=>e.q.startsWith('Book set')) : S.errors;
+const key=n=>grammarMode ? 'g'+n : n;
 function errorSets(){
   S.sets=S.sets||{};
   app.innerHTML='';
-  el('h1','Practice sets');
-  for(let n=0; n*10<S.errors.length; n++){
-    const size=Math.min(10,S.errors.length-n*10), st=S.sets[n];
+  el('h1',grammarMode?'120 rules practice':'Practice sets');
+  el('button','← Back',grammarMode?grammar:errorMenu);
+  const list=pool();
+  for(let n=0; n*10<list.length; n++){
+    const size=Math.min(10,list.length-n*10), st=S.sets[key(n)];
     const status=!st ? 'Not started' : st.i>=size ? `✅ Completed (${st.score}/${size})` : `⏳ Pending (${st.i}/${size})`;
     el('button',`Set ${n+1}: ${status}`,()=>chooseTime(n));
   }
-  el('button','Back',errorMenu);
 }
 function errorQuiz(mode){
   const daily = mode===true; // Task 4
   const set = typeof mode==='number' ? mode : null; // fixed practice set
   if(!daily && set===null && S.errors?.length) return errorSets();
   if(!S.errors?.length) return alert('Save at least one question first.');
-  const qs=daily ? mix(S.errors).slice(0,10) : S.errors.slice(set*10,set*10+10);
+  const qs=daily ? mix(S.errors).slice(0,10) : pool().slice(set*10,set*10+10);
   let i=0, score=0;
   if(!daily){
     S.sets=S.sets||{};
-    const old=S.sets[set];
+    const old=S.sets[key(set)];
     if(old && old.i<qs.length){ i=old.i; score=old.score } // resume
-    S.sets[set]={i,score}; save();
+    S.sets[key(set)]={i,score}; save();
   }
   (function ask(){
     app.innerHTML='';
@@ -369,7 +375,7 @@ item.q.split(/(\([A-E]\))/).forEach(part=>{
       if(answered) return; answered=true; stopTimer();
       if(o===item.a) score++; else e.target.className='no';
       btns[opts.indexOf(item.a)].className='ok';
-      if(!daily){ S.sets[set]={i:i+1,score}; save() }
+      if(!daily){ S.sets[key(set)]={i:i+1,score}; save() }
       if(item.x) el('button','Show explanation',ev=>{
         ev.target.replaceWith(explain(item.x));
       });
@@ -492,8 +498,13 @@ home = function(){
 function grammar(){
   S.rules=S.rules||[]; S.learned=S.learned||[];
   app.innerHTML='';
-  el('h1','Grammar rules');
+  el('h1','120 grammar rules');
   el('button','Back to home',home);
+  el('button','📝 Practice 120 rules of grammar',()=>{
+    S.errors=S.errors||[]; grammarMode=true;
+    if(!pool().length) return alert('First paste practice_questions_paste.txt into Error detection and save.');
+    errorSets();
+  });
   const done=S.rules.filter(r=>S.learned.includes(r.t)).length;
   el('p',`${done} of ${S.rules.length} learned`);
   const find=el('input'); find.placeholder='Search rules';
@@ -526,7 +537,7 @@ document.head.insertAdjacentHTML('beforeend','<style>details{background:var(--ca
 const rulesHome = home;
 home = function(){
   rulesHome();
-  const b=el('button','📗 Grammar rules',grammar);
+  const b=el('button','📗 120 grammar rules',grammar);
   app.querySelector('.tools').append(b);
 };
 pass?load():login('');
