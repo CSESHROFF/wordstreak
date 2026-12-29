@@ -261,10 +261,12 @@ home = function(){
   el('button','Save all questions',async()=>{
     let saved=0; const bad=[];
     for(const block of box.value.split(/^\s*---+\s*$/m).filter(b=>b.trim())){
-      const m=block.match(/^\s*(?:Correct )?Answer\s*:\s*(No error|[A-E])\s*$/im);
+      const m=block.match(/^\s*(?:Correct )?Answer\s*:\s*(No error|[A-E]|One|Two|Three|Four|Five|None of these|None of the options|None)\s*$/im);
       const q=m ? block.slice(0,m.index).trim() : '';
       if(!q){ bad.push(block.trim()); continue }
-      const a=m[1].length>1 || m[1].toUpperCase()==='E' ? 'No error' : m[1].toUpperCase();
+      const r=m[1].toLowerCase();
+      const a=r.startsWith('none') ? 'None of these' : r==='e'||r==='no error' ? 'No error'
+        : r.length===1 ? r.toUpperCase() : r[0].toUpperCase()+r.slice(1);
       const x=block.slice(m.index+m[0].length).replace(/^\s*Explanation\s*:/i,'').trim();
       if(!S.errors.some(y=>y.q===q)){ S.errors.push({q,a,x}); saved++ }
     }
@@ -282,6 +284,7 @@ home = function(){
   });
 }
   const PARTS = ['A','B','C','D','No error'];
+  const COUNTS = ['One','Two','Three','Four','Five','None of these'];
 
 function errorQuiz(mode){
   const daily = mode===true; // Task 4
@@ -295,7 +298,7 @@ function errorQuiz(mode){
       el('button','Practise again',errorQuiz); el('button','Back',errorMenu);
       return;
     }
-    const item=qs[i]; el('p',`Question ${i+1} of ${qs.length}. Which part has the error?`);
+    const item=qs[i]; el('p',`Question ${i+1} of ${qs.length}. ${COUNTS.includes(item.a)?'How many parts have errors?':'Which part has the error?'}`);
    const qp=el('p'); qp.style.whiteSpace='pre-wrap';
 item.q.split(/(\([A-E]\))/).forEach(part=>{
   const s=document.createElement('span'); s.textContent=part;
@@ -303,10 +306,11 @@ item.q.split(/(\([A-E]\))/).forEach(part=>{
   qp.append(s);
 });
     let answered=false; const btns=[];
-    PARTS.forEach(o=>btns.push(el('button',o,e=>{
+    const opts=COUNTS.includes(item.a)?COUNTS:PARTS;
+    opts.forEach(o=>btns.push(el('button',o,e=>{
       if(answered) return; answered=true;
       if(o===item.a) score++; else e.target.className='no';
-      btns[PARTS.indexOf(item.a)].className='ok';
+      btns[opts.indexOf(item.a)].className='ok';
       if(item.x) el('button','Show explanation',ev=>{
         const p=document.createElement('p'); p.textContent=item.x; p.style.whiteSpace='pre-wrap';
         ev.target.replaceWith(p);
