@@ -540,5 +540,44 @@ home = function(){
   const b=el('button','📗 120 grammar rules',grammar);
   app.querySelector('.tools').append(b);
 };
+// playful game style
+document.head.insertAdjacentHTML('beforeend',`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap"><style>
+:root{--bg:#fffdf8;--card:#fff;--ink:#33304a;--rule:#e6e2f0;--accent:#5b5bd6;--mark:#d3f4ee}
+@media(prefers-color-scheme:dark){:root{--bg:#17152a;--card:#221f3a;--ink:#f1effc;--rule:#3b3760;--accent:#8f8ff5;--mark:#155e58}}
+body{background:var(--bg);font-family:Nunito,system-ui,sans-serif;font-weight:700}
+h1,h2{font-family:Nunito,system-ui,sans-serif;font-weight:900}
+h1 span{background:#ff7a59;box-shadow:0 7px 0 #d65a3c;border-radius:24px}
+button{border-width:2px;border-radius:18px;font-weight:900;box-shadow:0 5px 0 var(--rule);transition:transform .08s}
+button:active{transform:translateY(5px);box-shadow:none}
+input,textarea,select{border-radius:16px}
+.task{min-height:74px;font-size:17px;border-radius:22px}
+.t1{background:#5b5bd6;box-shadow:0 6px 0 #4040a8}.t2{background:#e4579b;box-shadow:0 6px 0 #b63a77}
+.t3{background:#e8871e;box-shadow:0 6px 0 #b56510}.t4{background:#119c95;box-shadow:0 6px 0 #0a726d}
+.tools button{min-height:66px;font-size:14px}
+.ok{border-color:#119c95!important}
+.goal{margin:18px 0 6px}.goal i{display:block;height:18px;border-radius:20px;background:var(--rule);overflow:hidden}
+.goal b{display:block;height:100%;border-radius:20px;background:#ffbf1f;transition:width .5s}
+.pop{position:fixed;top:-40px;font-size:26px;pointer-events:none;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.pop{display:none}}
+</style>`);
+const gameHome = home;
+home = function(){
+  gameHome();
+  const t=S.days[day()]||{}, n=[1,2,3,4].filter(i=>t['t'+i]).length;
+  const g=document.createElement('div'); g.className='goal';
+  g.innerHTML=`Daily goal: ${n} of 4 ${n===4?'🏆':'🎯'}<i><b style="width:${n*25}%"></b></i>`;
+  app.querySelector('h1').after(g);
+};
+const gameFinish = finish;
+finish = async function(...args){
+  await gameFinish(...args);
+  for(let i=0;i<24;i++){
+    const c=document.createElement('span'); c.className='pop';
+    c.textContent=['🎉','⭐','✨','🎊'][i%4];
+    c.style.left=Math.random()*95+'vw'; c.style.animationDelay=Math.random()*.6+'s';
+    document.body.append(c); setTimeout(()=>c.remove(),2600);
+  }
+};
 pass?load():login('');
 </script></body></html>
