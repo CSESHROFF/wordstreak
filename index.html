@@ -3,25 +3,32 @@
 <title>Word Streak</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Literata:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#f3f4fb;--card:#fff;--ink:#1d2140;--rule:#dfe1f0;--accent:#4f46e5;--red:#d63d4a;--mark:#c9f2d5}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1120;--card:#1a1d31;--ink:#eceefb;--rule:#2e3250;--accent:#8b85ff;--red:#ff7b84;--mark:#1f5c38}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
-main{max-width:520px;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 32px)}
+:root{color-scheme:light;--bg:#fdf7f2;--card:#fff;--ink:#2a1e45;--rule:#efe3f3;--accent:#7c3aed;--red:#e11d48;--mark:#c7f5dc}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#150f24;--card:#221a38;--ink:#f3eefc;--rule:#382c57;--accent:#a78bfa;--red:#fb7185;--mark:#14603f}}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 0 0,#f472b633,transparent 45%),radial-gradient(circle at 100% 30%,#38bdf833,transparent 45%),var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:520px;margin:auto;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 32px)}
 h1,h2{font-family:Literata,Georgia,serif;line-height:1.3}
-h1{margin:0 0 8px}
-h1 span{display:block;padding:20px;border-radius:18px;background:var(--accent);color:var(--bg);text-align:center}
+h1{margin:0 0 10px}
+h1 span{display:block;padding:26px 16px;border-radius:26px;background:linear-gradient(135deg,#7c3aed,#db2777 60%,#f97316);color:#fff;text-align:center;box-shadow:0 10px 26px #db277744}
 h2{margin:24px 0 8px;font-size:20px}
-button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1.5px solid var(--rule);border-radius:14px;padding:14px 16px;box-sizing:border-box}
-button{display:block;width:100%;margin:10px 0;text-align:left;font-weight:600;cursor:pointer;box-shadow:0 2px 8px #0000000f}
-button:active{transform:scale(.98)}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:2px solid var(--rule);border-radius:18px;padding:13px 16px;box-sizing:border-box}
+button{display:block;width:100%;margin:10px 0;text-align:left;font-weight:600;cursor:pointer;box-shadow:0 4px 0 var(--rule)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--rule)}
 input,textarea{width:100%;margin:6px 0}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.task{color:#fff;border:0;box-shadow:0 5px 0 #0003}
+.t1{background:linear-gradient(120deg,#6d28d9,#9333ea)}.t2{background:linear-gradient(120deg,#be185d,#db2777)}
+.t3{background:linear-gradient(120deg,#c2410c,#ea580c)}.t4{background:linear-gradient(120deg,#0f766e,#0e7490)}
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
+.tools button{margin:0;padding:12px 4px;text-align:center;font-size:13px}
+.timer{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-weight:700}
+.timer i{flex:1;height:10px;border-radius:9px;background:var(--rule);overflow:hidden}
+.timer b{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#eab308);transition:width 1s linear}
+.timer button{width:auto;margin:0;padding:4px 12px}
 .ok{background:var(--mark)!important}
 .no{border-color:var(--red)!important;color:var(--red);text-decoration:line-through}
-.days{display:grid;gap:5px;padding:10px;background:var(--card);border-radius:16px}
-.days div{padding:6px 0;font-size:14px}
-ul{padding:0;list-style:none}
-li{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:10px 14px;background:var(--card);border-radius:12px;list-style:none}
+ul{padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:10px 14px;background:var(--card);border-radius:14px;list-style:none}
 li button{width:auto;flex:none;margin:0;padding:4px 10px;border:0;box-shadow:none;color:var(--red);font-size:14px}
 </style></head><body><main id="app">Loading…</main>
 <script>
@@ -96,12 +103,13 @@ function task(n){
     const q=qs[i]; el('p',`Question ${i+1} of ${qs.length}`); el('h2',q.w);
     let answered=false; const btns=[];
     mix([q.m,...mix(meanings.filter(m=>m!==q.m)).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
-      if(answered)return; answered=true;
+      if(answered)return; answered=true; stopTimer();
       if(o===q.m)score++; else e.target.className='no';
       btns.find(b=>b.textContent===q.m).className='ok';
       el('button','Next',()=>{i++;ask()});
     })));
     el('button','Back to home',home);
+    startTimer(10);
   })();
 }
 async function finish(n,score,total){
@@ -219,7 +227,8 @@ function prepMenu(){
     li.append(b);
   });
 }
-function prepQuiz(){
+function prepQuiz(mode){
+  const timed = mode===true;
   if(!S.preps?.length) return alert('Save at least one phrase first.');
   const qs=mix(S.preps).slice(0,20); let i=0, score=0;
   (function ask(){
@@ -230,12 +239,13 @@ function prepQuiz(){
     const same=S.preps.filter(y=>y.w.toLowerCase()===q.w.toLowerCase()).map(y=>y.p);
     let answered=false; const btns=[];
     mix([q.p,...mix(PREPS.filter(p=>!same.includes(p))).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
-      if(answered) return; answered=true;
+      if(answered) return; answered=true; stopTimer();
       if(o===q.p) score++; else e.target.className='no';
       btns.find(b=>b.textContent===q.p).className='ok';
       el('button','Next',()=>{ i++; ask() });
     })));
     el('button','Stop',prepMenu);
+    if(timed) startTimer(10);
   })();
 }
 const prepHome = home;
@@ -248,7 +258,7 @@ home = function(){
 home = function(){
   taskHome();
   const done=(S.days[day()]||{}).t3;
-  const b=el('button',(done?'✅':'⬜')+' Task 3: 20 preposition questions',prepQuiz);
+  const b=el('button',(done?'✅':'⬜')+' Task 3: 20 preposition questions',()=>prepQuiz(true));
   [...app.querySelectorAll('button')].find(x=>x.textContent.includes('Task 2')).after(b);
 };
 
@@ -288,6 +298,32 @@ home = function(){
   const PARTS = ['A','B','C','D','No error'];
   const COUNTS = ['One','Two','Three','Four','Five','None of these'];
 
+// coloured explanation: headings, (A)-(E) and 'quoted words'
+function explain(text){
+  const box=document.createElement('div');
+  box.style.cssText='background:var(--card);border-left:5px solid var(--accent);border-radius:12px;padding:10px 14px;white-space:pre-wrap;line-height:1.8';
+  const add=(parent,t,css)=>{ const e=document.createElement('span'); e.textContent=t; e.style.cssText=css||''; parent.append(e) };
+  text.split('\n').forEach(line=>{
+    const row=document.createElement('div'); row.style.minHeight='1em';
+    const head=line.match(/^\s*[A-Za-z][A-Za-z ]{1,30}:/);
+    if(head){ add(row,head[0],'color:var(--accent);font-weight:800'); line=line.slice(head[0].length) }
+    line.split(/(\([A-E]\)|"[^"]+"|“[^”]+”|‘[^’]+’|\B'[^']+'\B)/).forEach(t=>{
+      if(/^\([A-E]\)$/.test(t)) add(row,t,'color:#e8590c;font-weight:800');
+      else if(/^(".+"|“.+”|‘.+’|'.+')$/.test(t)) add(row,t,'background:var(--mark);font-weight:700;border-radius:4px;padding:0 3px');
+      else if(t) add(row,t);
+    });
+    box.append(row);
+  });
+  return box;
+}
+let setTimed=false;
+function chooseTime(n){
+  app.innerHTML='';
+  el('h1',`Set ${n+1}`);
+  el('button','⏱ With time limit (30 sec per question)',()=>{setTimed=true;errorQuiz(n)});
+  el('button','🧘 Without time limit',()=>{setTimed=false;errorQuiz(n)});
+  el('button','Back',errorSets);
+}
 function errorSets(){
   S.sets=S.sets||{};
   app.innerHTML='';
@@ -295,7 +331,7 @@ function errorSets(){
   for(let n=0; n*10<S.errors.length; n++){
     const size=Math.min(10,S.errors.length-n*10), st=S.sets[n];
     const status=!st ? 'Not started' : st.i>=size ? `✅ Completed (${st.score}/${size})` : `⏳ Pending (${st.i}/${size})`;
-    el('button',`Set ${n+1}: ${status}`,()=>errorQuiz(n));
+    el('button',`Set ${n+1}: ${status}`,()=>chooseTime(n));
   }
   el('button','Back',errorMenu);
 }
@@ -330,17 +366,17 @@ item.q.split(/(\([A-E]\))/).forEach(part=>{
     let answered=false; const btns=[];
     const opts=COUNTS.includes(item.a)?COUNTS:PARTS;
     opts.forEach(o=>btns.push(el('button',o,e=>{
-      if(answered) return; answered=true;
+      if(answered) return; answered=true; stopTimer();
       if(o===item.a) score++; else e.target.className='no';
       btns[opts.indexOf(item.a)].className='ok';
       if(!daily){ S.sets[set]={i:i+1,score}; save() }
       if(item.x) el('button','Show explanation',ev=>{
-        const p=document.createElement('p'); p.textContent=item.x; p.style.whiteSpace='pre-wrap';
-        ev.target.replaceWith(p);
+        ev.target.replaceWith(explain(item.x));
       });
       el('button','Next',()=>{ i++; ask() });
     })));
     el('button','Stop',daily?home:errorSets);
+    if(daily||setTimed) startTimer(30);
   })();
 }
 const errorHome = home;
@@ -420,6 +456,37 @@ home = function(){
   const done=(S.days[day()]||{}).t4;
   const b=el('button',(done?'✅':'⬜')+' Task 4: 10 error detection questions',()=>errorQuiz(true));
   [...app.querySelectorAll('button')].find(x=>x.textContent.includes('Task 3:')).after(b);
+};
+// question timer with pause and play
+let tick;
+function stopTimer(){ clearInterval(tick) }
+function startTimer(sec){
+  stopTimer();
+  const box=document.createElement('div'); box.className='timer';
+  box.innerHTML='<span></span><i><b></b></i><button></button>';
+  const [label,track,btn]=box.children, bar=track.firstChild;
+  let left=sec, paused=false;
+  const show=()=>{
+    label.textContent=left?`⏱ ${left}s`:'Time’s up';
+    bar.style.width=left/sec*100+'%';
+    btn.textContent=paused||!left?'▶ Play':'⏸ Pause';
+  };
+  btn.onclick=()=>{ if(!left){left=sec;paused=false} else paused=!paused; show() };
+  app.prepend(box); show();
+  tick=setInterval(()=>{
+    if(!box.isConnected) return stopTimer();
+    if(!paused && left){ left--; show() }
+  },1000);
+}
+// home page colours
+const prettyHome = home;
+home = function(){
+  stopTimer(); prettyHome();
+  const all=[...app.querySelectorAll('#app>button')];
+  all.forEach(b=>{ const m=b.textContent.match(/Task (\d):/); if(m) b.classList.add('task','t'+m[1]) });
+  const tools=all.filter(b=>/Speed math|Fixed prepositions|Error detection/.test(b.textContent));
+  const grid=document.createElement('div'); grid.className='tools';
+  tools[0].before(grid); grid.append(...tools);
 };
 pass?load():login('');
 </script></body></html>
