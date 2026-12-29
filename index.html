@@ -488,5 +488,46 @@ home = function(){
   const grid=document.createElement('div'); grid.className='tools';
   tools[0].before(grid); grid.append(...tools);
 };
+// grammar rules
+function grammar(){
+  S.rules=S.rules||[]; S.learned=S.learned||[];
+  app.innerHTML='';
+  el('h1','Grammar rules');
+  el('button','Back to home',home);
+  const done=S.rules.filter(r=>S.learned.includes(r.t)).length;
+  el('p',`${done} of ${S.rules.length} learned`);
+  const find=el('input'); find.placeholder='Search rules';
+  const list=el('div');
+  S.rules.forEach((r,n)=>{
+    const d=document.createElement('details'), h=document.createElement('summary');
+    const mark=document.createElement('button'), del=document.createElement('button');
+    const label=()=>{ const ok=S.learned.includes(r.t);
+      h.textContent=`${ok?'✅ ':''}${n+1}. ${r.t}`; mark.textContent=ok?'Mark as not learned':'Mark as learned' };
+    mark.onclick=async()=>{ const i=S.learned.indexOf(r.t); i<0?S.learned.push(r.t):S.learned.splice(i,1); label(); await save() };
+    del.textContent='Delete rule';
+    del.onclick=async()=>{ if(confirm('Delete this rule?')){ S.rules.splice(S.rules.indexOf(r),1); await save(); grammar() } };
+    label(); d.append(h,explain(r.x),mark,del); list.append(d);
+  });
+  find.oninput=()=>[...list.children].forEach((d,n)=>{ d.hidden=!(S.rules[n].t+' '+S.rules[n].x).toLowerCase().includes(find.value.toLowerCase()) });
+  el('h2','Add rules');
+  const box=el('textarea'); box.rows=10;
+  box.placeholder="Subject and verb agreement\nExplanation: A singular subject takes a singular verb.\nExample: 'He goes' is correct.\n---\nNext rule title\nExplanation: ...";
+  el('button','Save rules',async()=>{
+    let saved=0;
+    for(const block of box.value.split(/^\s*---+\s*$/m)){
+      const [first,...rest]=block.trim().split('\n');
+      const t=first.replace(/^(rule\s*)?\d+\s*[.):-]\s*/i,'').trim();
+      if(t && !S.rules.some(r=>r.t.toLowerCase()===t.toLowerCase())){ S.rules.push({t,x:rest.join('\n').trim()}); saved++ }
+    }
+    await save(); grammar(); alert(`Saved ${saved}.`);
+  });
+}
+document.head.insertAdjacentHTML('beforeend','<style>details{background:var(--card);border-radius:14px;padding:10px 14px;margin:8px 0}summary{font-weight:700;cursor:pointer}.tools{grid-template-columns:repeat(2,1fr)!important}</style>');
+const rulesHome = home;
+home = function(){
+  rulesHome();
+  const b=el('button','📗 Grammar rules',grammar);
+  app.querySelector('.tools').append(b);
+};
 pass?load():login('');
 </script></body></html>
