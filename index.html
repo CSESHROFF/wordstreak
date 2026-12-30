@@ -579,5 +579,41 @@ finish = async function(...args){
     document.body.append(c); setTimeout(()=>c.remove(),2600);
   }
 };
+// learn words
+function learnWords(){
+  S.known=S.known||[];
+  if(!S.words.length) return alert('Add some words first.');
+  let list=[...S.words].reverse(), i=0, open=false, unknownOnly=false;
+  function show(){
+    app.innerHTML='';
+    el('button','← Back',home);
+    el('h1','Learn words');
+    const known=S.words.filter(w=>S.known.includes(w.w)).length;
+    el('p',`You know ${known} of ${S.words.length} words`);
+    if(!list.length){ el('h2','You know them all! 🎉') }
+    else {
+      const w=list[i], ok=S.known.includes(w.w);
+      const card=el('button','',()=>{ open=!open; show() });
+      card.style.cssText='min-height:190px;text-align:center;font-size:28px;white-space:pre-wrap';
+      card.textContent=open ? w.m : w.w;
+      el('p',`Card ${i+1} of ${list.length}. Tap the card to ${open?'see the word':'see the meaning'}.`);
+      el('button','🔊 Hear the word',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(w.w); u.lang='en-IN'; speechSynthesis.speak(u) });
+      el('button',ok?'✅ I know it (tap to undo)':'👍 I know it',async()=>{ ok?S.known.splice(S.known.indexOf(w.w),1):S.known.push(w.w); await save(); show() });
+      el('button','Next ▶',()=>{ i=(i+1)%list.length; open=false; show() });
+      el('button','◀ Previous',()=>{ i=(i+list.length-1)%list.length; open=false; show() });
+    }
+    el('button','🔀 Shuffle',()=>{ list=mix(list); i=0; open=false; show() });
+    el('button',unknownOnly?'Show all words':'Show only words I don’t know',()=>{
+      unknownOnly=!unknownOnly; i=0; open=false;
+      list=[...S.words].reverse().filter(w=>!unknownOnly||!S.known.includes(w.w)); show() });
+  }
+  show();
+}
+const learnHome = home;
+home = function(){
+  learnHome();
+  const b=el('button','🧠 Learn words',learnWords);
+  app.querySelector('.tools').prepend(b);
+};
 pass?load():login('');
 </script></body></html>
