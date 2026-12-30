@@ -105,6 +105,7 @@ function task(n){
     mix([q.m,...mix(meanings.filter(m=>m!==q.m)).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
       if(answered)return; answered=true; stopTimer();
       if(o===q.m)score++; else e.target.className='no';
+      track(q.w,o===q.m);
       btns.find(b=>b.textContent===q.m).className='ok';
       el('button','Next',()=>{i++;ask()});
     })));
@@ -615,5 +616,83 @@ home = function(){
   const b=el('button','🧠 Learn words',learnWords);
   app.querySelector('.tools').prepend(b);
 };
+// word progress: 3 correct in a row = mastered
+function track(w,ok){ S.stats=S.stats||{}; S.stats[w]=ok?(S.stats[w]||0)+1:0 }
+const status=w=>{ const n=(S.stats||{})[w]; return (S.known||[]).includes(w)||n>=3 ? 2 : n===undefined ? 0 : 1 };
+function wordProgress(){
+  app.innerHTML='';
+  el('button','← Back',home);
+  el('h1','My word progress');
+  const c=[0,0,0]; S.words.forEach(w=>c[status(w.w)]++);
+  const total=S.words.length||1, names=['Not started','Learning','Mastered'], icons=['⚪','🟡','🟢'];
+  el('p',`${c[2]} of ${S.words.length} mastered`);
+  const bar=el('div'); bar.className='goal';
+  bar.innerHTML=`<i><b style="width:${c[2]/total*100}%"></b></i>`;
+  let filter=-1, page=0;
+  const chips=el('div'); chips.className='tools';
+  const find=el('input'); find.placeholder='Search a word';
+  const list=el('div');
+  function draw(){
+    const q=find.value.toLowerCase();
+    const rows=S.words.filter(w=>(filter<0||status(w.w)===filter)&&w.w.toLowerCase().includes(q));
+    const pages=Math.max(1,Math.ceil(rows.length/50)); page=Math.min(page,pages-1);
+    list.innerHTML='';
+    rows.slice(page*50,page*50+50).forEach(w=>{ const li=document.createElement('li'); li.textContent=`${icons[status(w.w)]} ${w.w}: ${w.m}`; list.append(li) });
+    const add=(t,step)=>{ const b=document.createElement('button'); b.textContent=t; b.onclick=()=>{page+=step;draw()}; list.append(b) };
+    const info=document.createElement('p'); info.textContent=`Page ${page+1} of ${pages}`; list.append(info);
+    if(page<pages-1) add('Next 50 ▶',1);
+    if(page>0) add('◀ Previous 50',-1);
+  }
+  [[-1,`All ${S.words.length}`],...names.map((n,i)=>[i,`${icons[i]} ${n} ${c[i]}`])].forEach(([f,t])=>{
+    const b=document.createElement('button'); b.textContent=t; b.onclick=()=>{filter=f;page=0;draw()}; chips.append(b) });
+  find.oninput=()=>{page=0;draw()}; draw();
+}
+const progressHome = home;
+home = function(){
+  progressHome();
+  app.querySelector('.tools').append(el('button','📊 Word progress',wordProgress));
+};
+// new look for every question screen
+document.head.insertAdjacentHTML('beforeend',`<style>
+.qbar{height:14px;border-radius:20px;background:var(--rule);overflow:hidden;margin:4px 0 14px}
+.qbar b{display:block;height:100%;border-radius:20px;background:#119c95}
+.qtop{font-size:13px;opacity:.7;margin:0}
+.quiz h2,.qtext{background:var(--card);border:2px solid var(--rule);border-radius:22px;padding:22px 16px;text-align:center;margin:10px 0 16px}
+.qtext{text-align:left}
+.opt{display:flex;align-items:center;gap:12px}
+.opt[data-l]::before{content:attr(data-l);flex:none;width:28px;height:28px;border-radius:9px;border:2px solid var(--rule);display:grid;place-items:center;font-size:13px}
+.ok.opt{border-color:#119c95!important}.ok.opt::after{content:'✓';margin-left:auto}.no.opt::after{content:'✗';margin-left:auto}
+.quit{width:auto;margin:0 0 6px;padding:4px 12px;font-size:13px}
+.next{position:sticky;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;background:var(--accent);color:#fff;border:0}
+.note{border-radius:16px;padding:10px 14px;margin:12px 0;background:var(--mark);font-weight:900}
+.note.bad{background:#e11d4822;color:var(--red)}
+</style>`);
+function decorate(){
+  const head=[...app.children].find(e=>e.tagName==='P'&&/^Question \d+ of \d+/.test(e.textContent));
+  app.classList.toggle('quiz',!!head);
+  if(!head) return;
+  const [,i,n]=head.textContent.match(/(\d+) of (\d+)/);
+  if(!head.dataset.done){
+    head.dataset.done=1; head.className='qtop';
+    const bar=document.createElement('div'); bar.className='qbar'; bar.innerHTML=`<b style="width:${i/n*100}%"></b>`;
+    head.before(bar);
+    const next=head.nextElementSibling; if(next && next.tagName==='P') next.classList.add('qtext');
+  }
+  let letter=0;
+  app.querySelectorAll(':scope>button').forEach(b=>{
+    const t=b.textContent;
+    if(t==='Stop'||t==='Back to home'){ if(!b.dataset.done){ b.dataset.done=1; b.textContent='✕ Quit'; b.className='quit'; app.prepend(b) } return }
+    if(b.classList.contains('quit')) return;
+    if(t==='Next'){
+      if(!b.dataset.done){ b.dataset.done=1; b.classList.add('next'); b.textContent='Continue';
+        const note=document.createElement('div'), bad=!!app.querySelector('button.no');
+        note.className='note'+(bad?' bad':''); note.textContent=bad?'Not quite. The correct answer is marked ✓':'Correct! 🎉';
+        b.before(note) }
+      return }
+    if(t==='Show explanation'||b.classList.contains('next')) return;
+    b.classList.add('opt'); if(t.length>8) b.dataset.l=letter+1; letter++;
+  });
+}
+new MutationObserver(decorate).observe(app,{childList:true});
 pass?load():login('');
 </script></body></html>
