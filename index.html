@@ -839,5 +839,82 @@ home = function(){
     b.classList.add('task','t'+n); after.after(b); after=b;
   });
 };
+// view all, edit and delete
+const KINDS={words:['My words',['w','Word'],['m','Meaning']],preps:['Prepositions',['w','Word'],['p','Preposition'],['m','Meaning']],
+  ows:['One word substitutions',['w','Word'],['m','Meaning']],idioms:['Idioms',['w','Idiom'],['m','Meaning']],
+  phrasals:['Phrasal verbs',['w','Phrasal verb'],['m','Meaning']],errors:['Error questions',['q','Question'],['a','Answer (A-E, No error, One-Five, None of these)'],['x','Explanation (optional)']],
+  rules:['Grammar rules',['t','Title'],['x','Explanation']]};
+const idOf=(k,x)=>k==='errors'?x.q:(k==='preps'?x.w+' '+x.p:k==='rules'?x.t:x.w).toLowerCase();
+const canChange=()=>S.owner!==false;
+const show=(k,x)=>k==='errors'?x.q.slice(0,90):k==='preps'?`${x.w} ${x.p} (${x.m})`:`${x.w}: ${x.m}`;
+function editItem(key,item,back){
+  app.innerHTML='';
+  el('button','← Back',back);
+  el('h1','Edit');
+  const boxes=KINDS[key].slice(1).map(([f,label])=>{ el('p',label); const b=el('textarea'); b.rows=f==='q'||f==='x'?6:2; b.value=item[f]||''; return [f,b] });
+  el('button','Save changes',async()=>{
+    const next={...item}; boxes.forEach(([f,b])=>next[f]=b.value.trim());
+    if(boxes.some(([f])=>!next[f] && !(f==='x'))) return alert('Please fill every box.');
+    if(key==='errors' && !['A','B','C','D','No error',...COUNTS].includes(next.a)) return alert('Answer must be like A, No error, Two or None of these.');
+    if(S[key].some(y=>y!==item && idOf(key,y)===idOf(key,next))) return alert('That entry already exists.');
+    next.old=idOf(key,item); next.u=Date.now();
+    Object.assign(item,next); await save(); back();
+  });
+}
+function viewAll(key,back){
+  app.innerHTML='';
+  el('button','← Back',back);
+  el('h1',KINDS[key][0]);
+  const find=el('input'); find.placeholder='Search';
+  const list=el('div'); let limit=50;
+  function draw(){
+    list.innerHTML='';
+    const rows=[...(S[key]||[])].reverse().filter(x=>show(key,x).toLowerCase().includes(find.value.toLowerCase()));
+    const info=document.createElement('p'); info.textContent=`${rows.length} shown`; list.append(info);
+    rows.slice(0,limit).forEach(x=>{
+      const li=document.createElement('li'), t=document.createElement('span'); t.textContent=show(key,x); t.style.flex=1; li.append(t);
+      if(canChange()) [['Edit',()=>editItem(key,x,()=>viewAll(key,back))],
+        ['Delete',async()=>{ if(confirm('Delete this?')){ S[key].splice(S[key].indexOf(x),1); await save(); draw() } }]]
+        .forEach(([label,fn])=>{ const b=document.createElement('button'); b.textContent=label; b.onclick=fn; li.append(b) });
+      list.append(li);
+    });
+    if(rows.length>limit){ const more=document.createElement('button'); more.textContent='Show more'; more.onclick=()=>{limit+=50;draw()}; list.append(more) }
+  }
+  find.oninput=()=>{limit=50;draw()}; draw();
+}
+// replace the long list under each add box with one button
+function tidy(key,back){
+  app.querySelectorAll(':scope>li,:scope>ul').forEach(e=>e.remove());
+  [...app.querySelectorAll(':scope>h2')].filter(h=>h.textContent.startsWith('Saved')).forEach(h=>h.remove());
+  el('button',`📋 View all (${(S[key]||[]).length})`,()=>viewAll(key,back));
+}
+const prepList=prepMenu; prepMenu=function(){ prepList(); tidy('preps',prepMenu) };
+const owsList=owsMenu; owsMenu=function(){ owsList(); tidy('ows',owsMenu) };
+const errorList=errorMenu; errorMenu=function(){ errorList(); tidy('errors',errorMenu) };
+const phraseList=phraseMenu; phraseMenu=function(key,title,sample){ phraseList(key,title,sample); tidy(key,()=>phraseMenu(key,title,sample)) };
+const grammarPage=grammar;
+grammar=function(){
+  grammarPage();
+  const find=app.querySelector('input'), count=find.previousElementSibling, list=find.nextElementSibling;
+  [...list.children].forEach((d,n)=>{
+    const del=d.lastElementChild;
+    if(!canChange()) return del.remove();
+    const b=document.createElement('button'); b.textContent='Edit';
+    b.onclick=()=>editItem('rules',S.rules[n],grammar); del.before(b);
+  });
+  count.remove(); find.remove(); list.remove();
+  const open=()=>{ app.innerHTML=''; el('button','← Back',grammar); el('h1','All grammar rules'); app.append(count,find,list) };
+  const view=el('button',`📋 View all rules (${S.rules.length})`,open);
+  app.querySelector('h2').before(view);
+};
+const listHome=home;
+home=function(){
+  listHome();
+  const h=[...app.querySelectorAll(':scope>h2')].find(x=>x.textContent==='My words');
+  if(!h) return;
+  h.nextElementSibling.remove(); h.remove();
+  const b=el('button',`📋 View all words (${S.words.length})`,()=>viewAll('words',home));
+  [...app.querySelectorAll(':scope>button')].find(x=>x.textContent==='Save words').after(b);
+};
 pass?load():login('');
 </script></body></html>
