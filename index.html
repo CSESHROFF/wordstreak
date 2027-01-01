@@ -50,11 +50,17 @@ async function load(){
   try{ const r=await call('/data'); S=r.state; vapid=r.vapid; localStorage.pass=pass; home() }
   catch(e){ login(e===401?'Wrong password.':'Cannot reach the server. Check your internet and the Worker URL.') }
 }
-let queue=Promise.resolve();
-function save(){ return queue=queue.then(sendSave) }
-async function sendSave(){
-  try{ await call('/data','PUT',S) }catch(e){ alert('Not saved. Check your internet, then tap OK to retry.'); return sendSave() }
+let running=null, dirty=false;
+function save(){
+  dirty=true;
+  if(!running) running=sendAll().finally(()=>{ running=null; if(dirty&&S) save() });
+  return Promise.resolve(); // the screen never waits
 }
+async function sendAll(){
+  while(dirty&&S){ dirty=false;
+    try{ await call('/data','PUT',S) }catch(e){ dirty=true; alert('Not saved. Check your internet, then tap OK to retry.') } }
+}
+window.addEventListener('beforeunload',e=>{ if(running) e.preventDefault() });
 function streak(){
   let n=0, prev;
   for(const d of S.done){ n = prev && diff(prev,d)<=4 ? n+1 : 1; prev=d }
@@ -242,6 +248,7 @@ function prepQuiz(mode){
     mix([q.p,...mix(PREPS.filter(p=>!same.includes(p))).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
       if(answered) return; answered=true; stopTimer();
       if(o===q.p) score++; else e.target.className='no';
+      mark('preps',q,o===q.p);
       btns.find(b=>b.textContent===q.p).className='ok';
       el('button','Next',()=>{ i++; ask() });
     })));
@@ -447,7 +454,7 @@ async function logout(){
     const sub=await reg?.pushManager?.getSubscription();
     if(sub && S.sub && S.sub.endpoint===sub.endpoint){ S.sub=null; await save() }
   }catch(e){}
-  localStorage.removeItem('pass'); pass=''; S=undefined; login('');
+  await running; localStorage.removeItem('pass'); pass=''; S=undefined; login('');
 }
 const logoutHome = home;
 home = function(){
@@ -500,6 +507,7 @@ function owsQuiz(daily){
     mix([q.w,...mix(S.ows.map(x=>x.w).filter(w=>w!==q.w)).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
       if(answered) return; answered=true; stopTimer();
       if(o===q.w) score++; else e.target.className='no';
+      mark('ows',q,o===q.w);
       btns.find(b=>b.textContent===q.w).classList.add('ok');
       el('button','Next',()=>{ i++; ask() });
     })));
@@ -796,6 +804,7 @@ function phraseQuiz(key,title,sample,task){
     mix([q.m,...mix(meanings.filter(m=>m!==q.m)).slice(0,3)]).forEach(o=>btns.push(el('button',o,e=>{
       if(answered) return; answered=true; stopTimer();
       if(o===q.m) score++; else e.target.className='no';
+      mark(key,q,o===q.m);
       btns.find(b=>b.textContent===q.m).classList.add('ok');
       el('button','Next',()=>{ i++; ask() });
     })));
@@ -916,5 +925,95 @@ home=function(){
   const b=el('button',`📋 View all words (${S.words.length})`,()=>viewAll('words',home));
   [...app.querySelectorAll(':scope>button')].find(x=>x.textContent==='Save words').after(b);
 };
+// ===== Learn hub: everything to learn in one place =====
+const TOPICS={words:['📚','Words'],ows:['✍️','One word'],idioms:['💬','Idioms'],phrasals:['🔗','Phrasal verbs'],preps:['📘','Prepositions'],rules:['📗','Grammar rules']};
+const sid=(k,x)=>k==='words'?x.w:k+':'+idOf(k,x);
+const level=(k,x)=>{ const n=(S.stats||{})[sid(k,x)]; return (k==='words'&&(S.known||[]).includes(x.w))||n>=3?2:n===undefined?0:1 };
+function mark(k,x,ok){
+  S.stats=S.stats||{};
+  S.stats[sid(k,x)]=ok?(S.stats[sid(k,x)]||0)+1:0;
+  if(!ok&&k==='words') S.known=(S.known||[]).filter(w=>w!==x.w);
+}
+const front=(k,x)=>k==='rules'?x.t:k==='preps'?x.w+' ____':x.w;
+const answer=(k,x)=>k==='preps'?`${x.w} ${x.p}\n${x.m}`:x.m;
+const count=k=>{ const c=[0,0,0]; (S[k]||[]).forEach(x=>c[level(k,x)]++); return c };
+const bar=(c,total)=>`<span class="lv"><i style="width:${c[2]/total*100}%;background:#119c95"></i><i style="width:${c[1]/total*100}%;background:#ffbf1f"></i></span>`;
+function learnHub(){
+  app.innerHTML='';
+  el('button','← Home',home);
+  el('h1','What do you want to learn?');
+  Object.entries(TOPICS).forEach(([k,[icon,name]])=>{
+    const total=(S[k]||[]).length, c=count(k);
+    const b=el('button','',()=>topic(k));
+    b.className='topic';
+    b.innerHTML=`<em>${icon}</em><div><b>${name}</b>${bar(c,total||1)}<small>${total?`${c[2]} mastered · ${c[1]} learning · ${c[0]} new`:'Nothing added yet'}</small></div>`;
+  });
+}
+function topic(k){
+  const total=(S[k]||[]).length, [icon,name]=TOPICS[k], c=count(k);
+  if(!total) return alert(`Add some entries in ${name} first.`);
+  app.innerHTML='';
+  el('button','← Back',learnHub);
+  el('h1',`${icon} ${name}`);
+  el('button','▶ Continue: 10 cards',()=>round(k)).classList.add('next');
+  el('h2','My progress');
+  ['⚪ New','🟡 Learning','🟢 Mastered'].forEach((t,n)=>el('button',`${t}: ${c[n]}`,()=>track(k,n)));
+}
+function track(k,n,limit=50){
+  app.innerHTML='';
+  el('button','← Back',()=>topic(k));
+  const rows=S[k].filter(x=>level(k,x)===n);
+  el('h1',`${['New','Learning','Mastered'][n]}: ${rows.length}`);
+  rows.slice(0,limit).forEach(x=>el('li',k==='rules'?x.t:`${front(k,x)}: ${answer(k,x).replace('\n',' ')}`));
+  if(rows.length>limit) el('button','Show more',()=>track(k,n,limit+50));
+}
+function round(k){
+  // learning cards first, then new ones, then mastered
+  const order=[1,0,2];
+  const cards=order.flatMap(n=>mix(S[k].filter(x=>level(k,x)===n))).slice(0,10);
+  let i=0, knew=0, shown=false; const again=new Set();
+  (function draw(){
+    app.innerHTML='';
+    el('button','✕ Quit',()=>{ save(); topic(k) }).classList.add('quit');
+    if(i>=cards.length){
+      save();
+      el('h1','🎉 Round complete');
+      el('p',`You knew ${knew}. ${again.size} to practise again.`);
+      el('button','▶ Next 10 cards',()=>round(k)).classList.add('next');
+      el('button','Choose another topic',learnHub);
+      return;
+    }
+    const x=cards[i];
+    const p=el('div'); p.className='qbar'; p.innerHTML=`<b style="width:${i/cards.length*100}%"></b>`;
+    const card=el('div'); card.className='flash'+(shown?' back':'');
+    if(shown&&k==='rules') card.append(explain(x.x)); else card.textContent=shown?answer(k,x):front(k,x);
+    if(k!=='rules') el('button','🔊 Hear it',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(x.w); u.lang='en-IN'; speechSynthesis.speak(u) });
+    if(!shown){ el('p','Think of the answer first.'); el('button','👀 Show answer',()=>{ shown=true; draw() }).classList.add('next'); return }
+    const next=ok=>{ mark(k,x,ok); if(ok) knew++; else if(!again.has(x)){ again.add(x); cards.push(x) } i++; shown=false; draw() };
+    el('button','😕 Still learning',()=>next(false));
+    el('button','😎 I knew it',()=>next(true));
+  })();
+}
+learnCards=k=>topic(k);
+document.head.insertAdjacentHTML('beforeend',`<style>
+.topic{display:flex;gap:14px;align-items:center}.topic em{font-size:32px;font-style:normal}.topic div{flex:1}.topic small{display:block;font-size:12px;opacity:.75}
+.lv{display:flex;height:10px;border-radius:9px;overflow:hidden;background:var(--rule);margin:6px 0}
+.flash{min-height:230px;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;padding:20px;border-radius:26px;font-size:26px;font-weight:900;background:linear-gradient(135deg,#5b5bd6,#e4579b);color:#fff;animation:flip .25s}
+.flash.back{background:var(--card);color:var(--ink);border:3px solid #119c95;font-size:19px}
+.flash>div{text-align:left;font-size:16px;color:var(--ink)}
+.learnbig{background:linear-gradient(120deg,#5b5bd6,#119c95);color:#fff;border:0;font-size:19px;min-height:70px}
+@keyframes flip{from{transform:rotateY(90deg)}to{transform:none}}
+</style>`);
+const hubHome=home;
+home=function(){
+  hubHome();
+  app.querySelectorAll('.tools button').forEach(b=>{ if(/Learn words|Word progress/.test(b.textContent)) b.remove() });
+  const b=el('button','🎓 Learn and track progress',learnHub); b.className='learnbig';
+  app.querySelector('.tools').before(b);
+};
+// remove the separate Learn buttons from each section
+const noLearn=()=>app.querySelectorAll('button').forEach(b=>{ if(b.textContent==='📖 Learn') b.remove() });
+const owsPage=owsMenu; owsMenu=function(){ owsPage(); noLearn() };
+const phrasePage=phraseMenu; phraseMenu=function(...a){ phrasePage(...a); noLearn() };
 pass?load():login('');
 </script></body></html>
