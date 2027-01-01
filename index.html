@@ -968,34 +968,64 @@ function track(k,n,limit=50){
   if(rows.length>limit) el('button','Show more',()=>track(k,n,limit+50));
 }
 function round(k){
-  // learning cards first, then new ones, then mastered
-  const order=[1,0,2];
-  const cards=order.flatMap(n=>mix(S[k].filter(x=>level(k,x)===n))).slice(0,10);
-  let i=0, knew=0; const again=new Set();
-  (function draw(){
+  const cards=[1,0,2].flatMap(n=>mix(S[k].filter(x=>level(k,x)===n))).slice(0,10);
+  const chosen=new Map(), before=new Map(); let i=0;
+  // one reaction per card; changing it replaces the earlier one
+  function react(x,ok){
+    S.stats=S.stats||{}; const id=sid(k,x);
+    if(before.has(id)){ const v=before.get(id); v===undefined?delete S.stats[id]:S.stats[id]=v } else before.set(id,S.stats[id]);
+    mark(k,x,ok); chosen.set(x,ok); save();
+  }
+  (function draw(dir){
     app.innerHTML='';
-    el('button','✕ Quit',()=>{ save(); topic(k) }).classList.add('quit');
+    el('button','✕ Quit',()=>topic(k)).classList.add('quit');
     if(i>=cards.length){
-      save();
+      const liked=[...chosen.values()].filter(v=>v).length;
       el('h1','🎉 Round complete');
-      el('p',`You knew ${knew}. ${again.size} to practise again.`);
+      el('p',`❤️ ${liked} you know. 👍 ${chosen.size-liked} still learning.`);
       el('button','▶ Next 10 cards',()=>round(k)).classList.add('next');
       el('button','Choose another topic',learnHub);
       return;
     }
     const x=cards[i];
-    const p=el('div'); p.className='qbar'; p.innerHTML=`<b style="width:${i/cards.length*100}%"></b>`;
-    // word and meaning together on one card
-    const card=el('div'); card.className='pair';
-    const word=document.createElement('div'); word.className='pw'; word.textContent=x.w||x.t;
-    if(k==='preps') word.textContent=`${x.w} ${x.p}`;
+    const p=el('div'); p.className='qbar'; p.innerHTML=`<b style="width:${(i+1)/cards.length*100}%"></b>`;
+    const card=el('div'); card.className='pair album'+(dir?' from'+dir:''); card.tabIndex=0;
+    const word=document.createElement('div'); word.className='pw';
+    word.textContent=k==='preps'?`${x.w} ${x.p}`:x.w||x.t;
     const mean=k==='rules'?explain(x.x):document.createElement('div');
     if(k!=='rules'){ mean.className='pm'; mean.textContent=x.m }
-    card.append(word,mean);
+    const badge=document.createElement('span'); badge.className='badge';
+    const showBadge=()=>badge.textContent=chosen.has(x)?(chosen.get(x)?'❤️':'👍'):'';
+    showBadge(); card.append(word,mean,badge);
+    function picker(){
+      if(card.querySelector('.pick')) return;
+      const box=document.createElement('div'); box.className='pick';
+      [['❤️','I know it',true],['👍','Still learning',false]].forEach(([icon,label,ok])=>{
+        const b=document.createElement('button'); b.innerHTML=`<em>${icon}</em>${label}`;
+        b.onclick=()=>{ react(x,ok); showBadge(); box.remove() };
+        box.append(b);
+      });
+      card.append(box);
+    }
+    const go=step=>{ if(i+step<0) return; i+=step; draw(step>0?'right':'left') };
+    let start=null, hold, last=0;
+    card.onpointerdown=e=>{ if(e.target.closest('.pick')) return;
+      start=[e.clientX,e.clientY]; card.setPointerCapture?.(e.pointerId);
+      hold=setTimeout(()=>{ start=null; picker() },500) };
+    card.onpointermove=e=>{ if(!start) return; const dx=e.clientX-start[0];
+      if(Math.abs(dx)>10){ clearTimeout(hold); card.style.transform=`translateX(${dx}px) rotate(${dx/30}deg)` } };
+    card.onpointerup=e=>{ clearTimeout(hold); if(!start) return;
+      const dx=e.clientX-start[0], dy=e.clientY-start[1]; start=null; card.style.transform='';
+      if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)) return go(dx<0?1:-1);
+      if(Math.abs(dx)<10&&Math.abs(dy)<10){ const now=Date.now();
+        if(now-last<350) picker(); else card.querySelector('.pick')?.remove();
+        last=now } };
+    card.onpointercancel=()=>{ clearTimeout(hold); start=null; card.style.transform='' };
+    card.oncontextmenu=e=>e.preventDefault();
+    card.onkeydown=e=>{ if(e.key==='ArrowRight') go(1); if(e.key==='ArrowLeft') go(-1); if(e.key==='Enter') picker() };
+    el('p',`${i+1} of ${cards.length} · Swipe left for next, right for previous. Double-tap or hold to react.`).style.cssText='font-size:13px;text-align:center;opacity:.7';
     if(k!=='rules') el('button','🔊 Hear it',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(word.textContent); u.lang='en-IN'; speechSynthesis.speak(u) });
-    const next=ok=>{ mark(k,x,ok); if(ok) knew++; else if(!again.has(x)){ again.add(x); cards.push(x) } i++; draw() };
-    el('button','😕 Still learning',()=>next(false));
-    el('button','😎 I know it',()=>next(true));
+    card.focus({preventScroll:true});
   })();
 }
 learnCards=k=>topic(k);
@@ -1025,6 +1055,14 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .pm{padding:26px 18px;font-size:19px;line-height:1.7}
 .pair>div:not(.pw):not(.pm){text-align:left;border:0}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+</style>`);
+document.head.insertAdjacentHTML('beforeend',`<style>
+.album{position:relative;min-height:340px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;transition:transform .15s}
+.fromright{animation:inr .25s}.fromleft{animation:inl .25s}
+@keyframes inr{from{transform:translateX(70%);opacity:0}}@keyframes inl{from{transform:translateX(-70%);opacity:0}}
+.badge{position:absolute;right:14px;bottom:10px;font-size:34px}
+.pick{position:absolute;inset:0;display:flex;gap:18px;align-items:center;justify-content:center;background:#0009}
+.pick button{width:130px;text-align:center;margin:0;font-size:13px}.pick em{display:block;font-size:46px;font-style:normal}
 </style>`);
 pass?load():login('');
 </script></body></html>
