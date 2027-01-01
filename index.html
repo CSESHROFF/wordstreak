@@ -30,7 +30,17 @@ input,textarea{width:100%;margin:6px 0}
 ul{padding:0}
 li{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0;padding:10px 14px;background:var(--card);border-radius:14px;list-style:none}
 li button{width:auto;flex:none;margin:0;padding:4px 10px;border:0;box-shadow:none;color:var(--red);font-size:14px}
-</style></head><body><main id="app">Loading…</main>
+</style></head><body><main id="app"><div class="splash" role="status" aria-label="Loading"><div class="ar">AR</div>
+<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="coin" cx="60" cy="14" r="9"/><path d="M60 28 14 52h92z"/><path class="col" d="M28 58v32"/><path class="col" d="M49 58v32"/><path class="col" d="M71 58v32"/><path class="col" d="M92 58v32"/><path d="M18 97h84M10 110h100"/></svg></div>
+<style>.splash{position:fixed;inset:0;display:flex;flex-direction:column;gap:22px;align-items:center;justify-content:center;background:var(--bg)}
+.ar{width:96px;height:96px;border-radius:28px;display:grid;place-items:center;font-size:44px;font-weight:900;color:#fff;background:linear-gradient(135deg,#4338ca,#db2777);box-shadow:0 12px 30px #7c3aed55;animation:beat 1.4s ease-in-out infinite}
+.splash svg{width:130px;fill:none;stroke:var(--accent);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.splash .coin{fill:#fbbf24;stroke:#d97706;stroke-width:3;animation:drop 1.2s ease-in infinite}
+.col{animation:col 1.2s ease-in-out infinite}.col:nth-of-type(3){animation-delay:.15s}.col:nth-of-type(4){animation-delay:.3s}.col:nth-of-type(5){animation-delay:.45s}
+@keyframes beat{50%{transform:scale(1.1)}}
+@keyframes drop{0%{transform:translateY(-14px);opacity:0}30%{opacity:1}80%,100%{transform:translateY(26px);opacity:0}}
+@keyframes col{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.splash *{animation:none!important}}</style></main>
 <script>
 const API = 'https://wordstreak.cse-shroff.workers.dev'; // no slash at the end
 const $ = id => document.getElementById(id), app = $('app');
@@ -1092,6 +1102,9 @@ main:has(>.album)>.album{flex:1;min-height:0;display:flex;flex-direction:column;
 .album.fromright{animation:inr .45s cubic-bezier(.2,.9,.3,1.2)}.album.fromleft{animation:inl .45s cubic-bezier(.2,.9,.3,1.2)}
 @keyframes inr{from{transform:translateX(80%) rotate(8deg);opacity:0}}
 @keyframes inl{from{transform:translateX(-80%) rotate(-8deg);opacity:0}}
+/* rule text: normal block layout so lines never squash onto each other */
+.album>.pw+*:not(.pm){display:block;font-size:18px;padding-bottom:28px}
+.album:has(>.pw+*:not(.pm))>.pw{min-height:0;padding:28px 20px;font-size:clamp(20px,5.5vw,28px)}
 @keyframes drift{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
 @keyframes float{to{transform:translate(30px,20px) scale(1.15)}}
 @keyframes up{from{opacity:0;transform:translateY(18px)}}
