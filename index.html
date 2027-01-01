@@ -1009,7 +1009,7 @@ function round(k){
     }
     const go=step=>{ if(i+step<0) return; i+=step; draw(step>0?'right':'left') };
     let start=null, hold, last=0;
-    card.onpointerdown=e=>{ if(e.target.closest('.pick')) return;
+    card.onpointerdown=e=>{ if(e.target.closest('.pick,.say')) return;
       start=[e.clientX,e.clientY]; card.setPointerCapture?.(e.pointerId);
       hold=setTimeout(()=>{ start=null; picker() },500) };
     card.onpointermove=e=>{ if(!start) return; const dx=e.clientX-start[0];
@@ -1024,7 +1024,14 @@ function round(k){
     card.oncontextmenu=e=>e.preventDefault();
     card.onkeydown=e=>{ if(e.key==='ArrowRight') go(1); if(e.key==='ArrowLeft') go(-1); if(e.key==='Enter') picker() };
     el('p',`${i+1} of ${cards.length} · Swipe left for next, right for previous. Double-tap or hold to react.`).style.cssText='font-size:13px;text-align:center;opacity:.7';
-    if(k!=='rules') el('button','🔊 Hear it',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(word.textContent); u.lang='en-IN'; speechSynthesis.speak(u) });
+    if(k!=='rules'){
+      const say=document.createElement('button'); say.className='say'; say.title='Hear it'; say.setAttribute('aria-label','Hear it');
+      say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
+      say.onclick=()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(word.textContent); u.lang='en-IN';
+        u.onstart=()=>say.classList.add('talk'); u.onend=u.onerror=()=>say.classList.remove('talk'); speechSynthesis.speak(u) };
+      say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
+      card.append(say);
+    }
     card.focus({preventScroll:true});
   })();
 }
@@ -1065,4 +1072,33 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .pick button{width:130px;text-align:center;margin:0;font-size:13px}.pick em{display:block;font-size:46px;font-style:normal}
 </style>`);
 pass?load():login('');
+document.head.insertAdjacentHTML('beforeend',`<style>
+main:has(>.album){display:flex;flex-direction:column;max-width:720px;height:100vh;height:100dvh;box-sizing:border-box;overflow:hidden;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 8px)}
+main:has(>.album)>*{flex:none}
+main:has(>.album)>.quit{align-self:flex-start;border-radius:99px}
+main:has(>.album)>p{margin:10px 0 0}
+main:has(>.album)>.album{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:10px;border:0;border-radius:32px;box-shadow:0 18px 40px #5b5bd640,0 0 0 1px var(--rule)}
+.album>.pw{position:relative;overflow:hidden;flex:none;min-height:34%;display:flex;align-items:center;justify-content:center;padding:64px 20px 32px;font-size:clamp(34px,10vw,56px);line-height:1.15;overflow-wrap:anywhere;background:linear-gradient(135deg,#4338ca,#7c3aed,#db2777,#4338ca);background-size:300% 300%;animation:drift 9s ease infinite}
+.album>.pw::before,.album>.pw::after{content:'';position:absolute;width:180px;height:180px;border-radius:50%;background:#ffffff1f;top:-60px;left:-50px;animation:float 6s ease-in-out infinite alternate}
+.album>.pw::after{width:120px;height:120px;top:auto;left:auto;right:-30px;bottom:-40px;animation-delay:-3s}
+.album>.pw+*{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;padding:24px 22px 78px;font-size:clamp(19px,5vw,25px);animation:up .45s .12s both}
+.album .say{position:absolute;top:14px;right:14px;width:54px;height:54px;margin:0;padding:13px;border:0;border-radius:50%;background:#fff;color:#5b34c9;box-shadow:0 6px 18px #0004;cursor:pointer;transition:transform .15s}
+.album .say:hover{transform:scale(1.08)}.album .say:active{transform:scale(.92)}
+.say svg{width:100%;height:100%;display:block}
+.say.talk{animation:ring 1s infinite}.say.talk .w1{animation:wave .8s infinite}.say.talk .w2{animation:wave .8s .2s infinite}
+.album .badge{left:18px;right:auto;bottom:16px;animation:pop .4s}
+.album .pick{z-index:2;animation:fade .2s}.pick button{border-radius:24px;animation:pop .35s both}.pick button+button{animation-delay:.08s}
+.qbar b{transition:width .4s}
+.album.fromright{animation:inr .45s cubic-bezier(.2,.9,.3,1.2)}.album.fromleft{animation:inl .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes inr{from{transform:translateX(80%) rotate(8deg);opacity:0}}
+@keyframes inl{from{transform:translateX(-80%) rotate(-8deg);opacity:0}}
+@keyframes drift{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
+@keyframes float{to{transform:translate(30px,20px) scale(1.15)}}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@keyframes pop{from{opacity:0;transform:scale(.4)}}
+@keyframes fade{from{opacity:0}}
+@keyframes ring{from{box-shadow:0 0 0 0 #fffc}to{box-shadow:0 0 0 16px #fff0}}
+@keyframes wave{50%{opacity:.15}}
+@media(prefers-reduced-motion:reduce){.album,.album *,.album *::before,.album *::after{animation:none!important}}
+</style>`);
 </script></body></html>
