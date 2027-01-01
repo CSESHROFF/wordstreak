@@ -971,7 +971,7 @@ function round(k){
   // learning cards first, then new ones, then mastered
   const order=[1,0,2];
   const cards=order.flatMap(n=>mix(S[k].filter(x=>level(k,x)===n))).slice(0,10);
-  let i=0, knew=0, shown=false; const again=new Set();
+  let i=0, knew=0; const again=new Set();
   (function draw(){
     app.innerHTML='';
     el('button','✕ Quit',()=>{ save(); topic(k) }).classList.add('quit');
@@ -985,13 +985,17 @@ function round(k){
     }
     const x=cards[i];
     const p=el('div'); p.className='qbar'; p.innerHTML=`<b style="width:${i/cards.length*100}%"></b>`;
-    const card=el('div'); card.className='flash'+(shown?' back':'');
-    if(shown&&k==='rules') card.append(explain(x.x)); else card.textContent=shown?answer(k,x):front(k,x);
-    if(k!=='rules') el('button','🔊 Hear it',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(x.w); u.lang='en-IN'; speechSynthesis.speak(u) });
-    if(!shown){ el('p','Think of the answer first.'); el('button','👀 Show answer',()=>{ shown=true; draw() }).classList.add('next'); return }
-    const next=ok=>{ mark(k,x,ok); if(ok) knew++; else if(!again.has(x)){ again.add(x); cards.push(x) } i++; shown=false; draw() };
+    // word and meaning together on one card
+    const card=el('div'); card.className='pair';
+    const word=document.createElement('div'); word.className='pw'; word.textContent=x.w||x.t;
+    if(k==='preps') word.textContent=`${x.w} ${x.p}`;
+    const mean=k==='rules'?explain(x.x):document.createElement('div');
+    if(k!=='rules'){ mean.className='pm'; mean.textContent=x.m }
+    card.append(word,mean);
+    if(k!=='rules') el('button','🔊 Hear it',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(word.textContent); u.lang='en-IN'; speechSynthesis.speak(u) });
+    const next=ok=>{ mark(k,x,ok); if(ok) knew++; else if(!again.has(x)){ again.add(x); cards.push(x) } i++; draw() };
     el('button','😕 Still learning',()=>next(false));
-    el('button','😎 I knew it',()=>next(true));
+    el('button','😎 I know it',()=>next(true));
   })();
 }
 learnCards=k=>topic(k);
@@ -1015,5 +1019,12 @@ home=function(){
 const noLearn=()=>app.querySelectorAll('button').forEach(b=>{ if(b.textContent==='📖 Learn') b.remove() });
 const owsPage=owsMenu; owsMenu=function(){ owsPage(); noLearn() };
 const phrasePage=phraseMenu; phraseMenu=function(...a){ phrasePage(...a); noLearn() };
+document.head.insertAdjacentHTML('beforeend',`<style>
+.pair{border-radius:26px;overflow:hidden;background:var(--card);border:3px solid var(--accent);text-align:center;animation:rise .25s}
+.pw{padding:30px 16px;font-size:32px;font-weight:900;color:#fff;background:linear-gradient(135deg,#5b5bd6,#e4579b)}
+.pm{padding:26px 18px;font-size:19px;line-height:1.7}
+.pair>div:not(.pw):not(.pm){text-align:left;border:0}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+</style>`);
 pass?load():login('');
 </script></body></html>
