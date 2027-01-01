@@ -970,20 +970,20 @@ function topic(k){
   const h=S[k].filter(x=>isHearted(k,x)).length;
   if(h) el('button',`❤️ Revise my hearted ${name.toLowerCase()} (${h})`,()=>round(k,true));
   el('h2','My progress');
-  ['⚪ New','🟡 Learning','🟢 Mastered'].forEach((t,n)=>el('button',`${t}: ${c[n]}`,()=>track(k,n)));
+  ['⚪ New','🟡 Learning','🟢 Mastered'].forEach((t,n)=>el('button',`${t}: ${c[n]}`,()=>listLevel(k,n)));
 }
 const isHearted=(k,x)=>(S.stats||{})[sid(k,x)]>0||level(k,x)===2;
-function track(k,n,limit=50){
+function listLevel(k,n,limit=50){
   app.innerHTML='';
   el('button','← Back',()=>topic(k));
   const rows=S[k].filter(x=>level(k,x)===n);
   el('h1',`${['New','Learning','Mastered'][n]}: ${rows.length}`);
   rows.slice(0,limit).forEach(x=>el('li',k==='rules'?x.t:`${front(k,x)}: ${answer(k,x).replace('\n',' ')}`));
-  if(rows.length>limit) el('button','Show more',()=>track(k,n,limit+50));
+  if(rows.length>limit) el('button','Show more',()=>listLevel(k,n,limit+50));
 }
 function round(k,hearted){
-  S.seen=S.seen||{};
-  const cards=mix(hearted?S[k].filter(x=>isHearted(k,x)):S[k]).sort((a,b)=>(S.seen[sid(k,a)]||0)-(S.seen[sid(k,b)]||0)).slice(0,10);
+  S.shownAt=S.shownAt||{};
+  const cards=mix(hearted?S[k].filter(x=>isHearted(k,x)):S[k]).sort((a,b)=>(S.shownAt[sid(k,a)]||0)-(S.shownAt[sid(k,b)]||0)).slice(0,10);
   const chosen=new Map(), before=new Map(); let i=0;
   // one reaction per card; changing it replaces the earlier one
   function react(x,ok){
@@ -1003,7 +1003,7 @@ function round(k,hearted){
       return;
     }
     const x=cards[i];
-    S.seen[sid(k,x)]=Date.now(); save();
+    S.shownAt[sid(k,x)]=Date.now(); save();
     const p=el('div'); p.className='qbar'; p.innerHTML=`<b style="width:${(i+1)/cards.length*100}%"></b>`;
     const card=el('div'); card.className='pair album'+(dir?' from'+dir:''); card.tabIndex=0;
     const word=document.createElement('div'); word.className='pw';
@@ -1080,6 +1080,39 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .pick{position:absolute;inset:0;display:flex;gap:18px;align-items:center;justify-content:center;background:#0009}
 .pick button{width:130px;text-align:center;margin:0;font-size:13px}.pick em{display:block;font-size:46px;font-style:normal}
 </style>`);
+// ===== feedback: sound, vibration, combo =====
+let combo=0, audio;
+function beep(notes){
+  if(localStorage.mute) return;
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  notes.forEach((f,n)=>{ const o=audio.createOscillator(), g=audio.createGain(), t=audio.currentTime+n*.09;
+    o.frequency.value=f; g.gain.setValueAtTime(.12,t); g.gain.exponentialRampToValueAtTime(.001,t+.15);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.16) });
+}
+function toast(text){
+  document.querySelector('.toast')?.remove();
+  const t=document.createElement('div'); t.className='toast'; t.textContent=text;
+  document.body.append(t); setTimeout(()=>t.remove(),1200);
+}
+app.addEventListener('click',e=>{
+  const b=e.target.closest('button.opt'); if(!b||app.dataset.answered===app.querySelector('.qtop')?.textContent+app.querySelector('h2,.qtext')?.textContent) return;
+  app.dataset.answered=app.querySelector('.qtop')?.textContent+app.querySelector('h2,.qtext')?.textContent;
+  setTimeout(()=>{ const ok=!b.classList.contains('no'); combo=ok?combo+1:0;
+    navigator.vibrate?.(ok?30:[60,40,60]); b.classList.add(ok?'bounce':'shake');
+    try{ beep(ok?[660,880]:[220,165]) }catch(e){}
+    if(combo>=3) toast(`🔥 ${combo} in a row!`) },0);
+},true);
+document.head.insertAdjacentHTML('beforeend',`<style>
+.bounce{animation:bounce .4s}.shake{animation:shake .4s}
+@keyframes bounce{40%{transform:scale(1.06)}}@keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.toast{position:fixed;left:50%;top:20%;transform:translateX(-50%);background:#f97316;color:#fff;padding:10px 20px;border-radius:40px;font-weight:900;z-index:50;animation:bounce .4s;pointer-events:none}
+</style>`);
+const fxHome=home;
+home=function(){
+  fxHome(); combo=0;
+  const b=el('button',localStorage.mute?'🔇 Sound off':'🔊 Sound on',()=>{ localStorage.mute?localStorage.removeItem('mute'):localStorage.mute=1; home() });
+  b.style.cssText='width:auto;font-size:12px;padding:4px 10px';
+};
 pass?load():login('');
 document.head.insertAdjacentHTML('beforeend',`<style>
 main:has(>.album){display:flex;flex-direction:column;max-width:720px;height:100vh;height:100dvh;box-sizing:border-box;overflow:hidden;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 8px)}
