@@ -967,9 +967,12 @@ function topic(k){
   el('button','← Back',learnHub);
   el('h1',`${icon} ${name}`);
   el('button','▶ Continue: 10 cards',()=>round(k)).classList.add('next');
+  const h=S[k].filter(x=>isHearted(k,x)).length;
+  if(h) el('button',`❤️ Revise my hearted ${name.toLowerCase()} (${h})`,()=>round(k,true));
   el('h2','My progress');
   ['⚪ New','🟡 Learning','🟢 Mastered'].forEach((t,n)=>el('button',`${t}: ${c[n]}`,()=>track(k,n)));
 }
+const isHearted=(k,x)=>(S.stats||{})[sid(k,x)]>0||level(k,x)===2;
 function track(k,n,limit=50){
   app.innerHTML='';
   el('button','← Back',()=>topic(k));
@@ -978,9 +981,9 @@ function track(k,n,limit=50){
   rows.slice(0,limit).forEach(x=>el('li',k==='rules'?x.t:`${front(k,x)}: ${answer(k,x).replace('\n',' ')}`));
   if(rows.length>limit) el('button','Show more',()=>track(k,n,limit+50));
 }
-function round(k){
+function round(k,hearted){
   S.seen=S.seen||{};
-  const cards=mix(S[k]).sort((a,b)=>(S.seen[sid(k,a)]||0)-(S.seen[sid(k,b)]||0)).slice(0,10);
+  const cards=mix(hearted?S[k].filter(x=>isHearted(k,x)):S[k]).sort((a,b)=>(S.seen[sid(k,a)]||0)-(S.seen[sid(k,b)]||0)).slice(0,10);
   const chosen=new Map(), before=new Map(); let i=0;
   // one reaction per card; changing it replaces the earlier one
   function react(x,ok){
@@ -995,7 +998,7 @@ function round(k){
       const liked=[...chosen.values()].filter(v=>v).length;
       el('h1','🎉 Round complete');
       el('p',`❤️ ${liked} you know. 👍 ${chosen.size-liked} still learning.`);
-      el('button','▶ Next 10 cards',()=>round(k)).classList.add('next');
+      el('button','▶ Next 10 cards',()=>round(k,hearted)).classList.add('next');
       el('button','Choose another topic',learnHub);
       return;
     }
@@ -1131,7 +1134,7 @@ main:has(>.album)>.album{border:1px solid #ffffff1f;border-radius:36px;margin-ri
 .album>.pw+*{flex:0 1 auto;max-height:55%;margin:0 12px;padding:20px!important;border:1px solid #ffffff1f;border-radius:26px;background:#0b0c12b3;backdrop-filter:blur(18px);text-align:left}
 .album:has(>.pw+*:not(.pm))>.pw{flex:none;font-size:clamp(22px,6vw,30px);padding:24px 22px 18px}
 .album>.pw+*:not(.pm){flex:1;max-height:none;font-size:17px}
-.album .say{border:1px solid #ffffff2e;background:#ffffff17;color:#fff;box-shadow:none;bottom:22px!important}
+.album .say{top:auto;right:auto;width:60px;height:60px;margin:0;border:1px solid #ffffff2e;background:#ffffff17;color:#fff;box-shadow:none;bottom:22px!important}
 .album .say:not(.like):not(.learn){background:#fff;color:#11131a;width:68px;height:68px;left:calc(50% - 34px);bottom:18px!important}
 .album .like{left:calc(50% - 112px)}.album .learn{right:calc(50% - 112px)}
 .album .like[aria-pressed=true]{background:#f43f5e;border-color:#f43f5e}.album .learn[aria-pressed=true]{background:#6366f1;border-color:#6366f1}
