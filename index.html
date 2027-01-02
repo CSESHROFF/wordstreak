@@ -1,4 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
+<!doctype html><html lang="en"><head>
+<meta name="referrer" content="no-referrer"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Word Streak</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
@@ -668,7 +669,7 @@ function learnWords(){
       card.style.cssText='min-height:190px;text-align:center;font-size:28px;white-space:pre-wrap';
       card.textContent=open ? w.m : w.w;
       el('p',`Card ${i+1} of ${list.length}. Tap the card to ${open?'see the word':'see the meaning'}.`);
-      el('button','🔊 Hear the word',()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(w.w); u.lang='en-IN'; speechSynthesis.speak(u) });
+      el('button','🔊 Hear the word',()=>pronounce(w.w));
       el('button',ok?'✅ I know it (tap to undo)':'👍 I know it',async()=>{ ok?S.known.splice(S.known.indexOf(w.w),1):S.known.push(w.w); await save(); show() });
       el('button','Next ▶',()=>{ i=(i+1)%list.length; open=false; show() });
       el('button','◀ Previous',()=>{ i=(i+list.length-1)%list.length; open=false; show() });
@@ -1038,7 +1039,6 @@ function round(k,hearted){
       say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
       human(word.textContent); // load the recording early
       say.onclick=()=>pronounce(word.textContent,say);
-      fetchVoice(word.textContent); if(cards[i+1]) fetchVoice(String(front(k,cards[i+1])));
       say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
       card.append(say);
     }
@@ -1115,73 +1115,27 @@ home=function(){
   b.style.cssText='width:auto;font-size:12px;padding:4px 10px';
 };
 // ===== clearer pronunciation: human recording first, best device voice second =====
-const recordings={}, ready={};
-// order: your own file (audio/word.mp3), then a dictionary recording
-function human(text){
-  const w=text.trim().toLowerCase();
-  if(w in recordings) return recordings[w];
-  const own='audio/'+encodeURIComponent(w.replace(/\s+/g,'-'))+'.mp3';
-  const online=()=>!/^[a-z'-]+$/.test(w)?null:fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+w).then(r=>r.ok?r.json():[]).then(list=>{
-    const urls=list.flatMap(e=>e.phonetics||[]).map(p=>p.audio).filter(Boolean);
-    return urls.find(u=>/-uk\./.test(u))||urls.find(u=>/-us\./.test(u))||urls[0];
-  });
-  return recordings[w]=fetch(own,{method:'HEAD'}).then(r=>r.ok&&/audio/.test(r.headers.get('content-type'))?own:online(),online)
-    .then(url=>{ if(!url) return null; const c=new Audio(url.startsWith('//')?'https:'+url:url); c.preload='auto'; ready[w]=c; return c })
-    .catch(()=>{ delete recordings[w]; return null });
-}
-const clean=t=>String(t).replace(/_+/g,'').trim();
-const parts=t=>clean(t).toLowerCase().match(/[a-z][a-z'-]*/g)||[];
-function fetchVoice(text){
-  human(clean(text));
-  const p=parts(text); if(p.length>1) p.forEach(human);
-}
-function bestVoice(){
-  const english=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
-  const score=v=>(v.localService?20:0)+(/natural|premium|enhanced|neural/i.test(v.name)?8:0)+(/google/i.test(v.name)?4:0)
-    +(/samantha|daniel|rishi|karen/i.test(v.name)?3:0)+(/en[-_]IN/i.test(v.lang)?2:/en[-_]GB/i.test(v.lang)?1:0);
-  return english.sort((a,b)=>score(b)-score(a))[0];
-}
-let talking; // keeps the utterance alive until it finishes
-function speak(text,start,end){
-  if(!window.speechSynthesis) return end&&end();
-  const u=talking=new SpeechSynthesisUtterance(text.replace(/_+/g,''));
-  const v=bestVoice(); if(v){ u.voice=v; u.lang=v.lang } else u.lang='en-GB';
-  u.rate=.85; u.onend=u.onerror=end||null;
-  start&&start(); // pulse at once so the tap is felt
-  const go=()=>{ speechSynthesis.resume(); speechSynthesis.speak(u) };
-  if(speechSynthesis.speaking||speechSynthesis.pending){ speechSynthesis.cancel(); setTimeout(go,80) } else go();
-}
-function tell(msg){
-  const t=document.createElement('div'); t.className='toast'; t.style.cssText='top:12%;width:80%;text-align:center;font-size:15px'; t.textContent=msg;
-  document.body.append(t); setTimeout(()=>t.remove(),5000);
-}
-const player=new Audio();
-function chain(list,talk,done,fail){
-  if(window.speechSynthesis) speechSynthesis.cancel();
-  let n=0; talk();
-  const next=()=>{ if(n>=list.length) return done(); player.src=list[n++].src; player.play().catch(e=>{ if(e.name!=='AbortError') fail() }) };
-  player.onended=next; next();
-}
-// no waiting inside the tap: browsers block sound that starts late
+// one tap: device voice reads the whole phrase; online voice only if the device has none
+const player=new Audio(); let deviceBroken=false, talking, timer;
 function pronounce(text,button){
-  const done=()=>button?.classList.remove('talk'), talk=()=>button?.classList.add('talk');
-  const device=()=>{
-    if(!window.speechSynthesis) { done(); return tell('No voice in this browser. Open the app in Chrome or Safari.') }
-    let began=false;
-    speak(text,talk,done);
-    talking.onstart=()=>began=true;
-    talking.onerror=e=>{ done(); if(!/cancel|interrupt/.test(e.error)) tell('Voice error: '+e.error) };
-    const mine=talking;
-    setTimeout(()=>{ if(!began&&mine===talking){ done(); tell('No sound from the device voice ('+speechSynthesis.getVoices().length+' voices found)') } },3000);
+  const q=String(text).replace(/_+/g,'').replace(/\s+/g,' ').trim(); if(!q) return;
+  const done=()=>button?.classList.remove('talk');
+  clearTimeout(timer); player.pause(); document.querySelectorAll('.say.talk').forEach(b=>b.classList.remove('talk'));
+  button?.classList.add('talk');
+  const online=()=>{
+    player.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-IN&q='+encodeURIComponent(q.slice(0,200));
+    player.onended=done;
+    player.play().catch(e=>{ if(e.name==='AbortError') return; done(); alert('Sound could not play. Check your internet and media volume.') });
   };
-  const clip=ready[clean(text).toLowerCase()];
-  if(!clip){
-    const list=parts(text).map(w=>ready[w]);
-    if(list.length&&list.every(Boolean)) return chain(list,talk,done,device); // phrase: one recorded word after another
-    fetchVoice(text); return device();
-  }
-  if(window.speechSynthesis) speechSynthesis.cancel();
-  clip.currentTime=0; clip.onended=done; talk(); clip.play().catch(device);
+  const synth=window.speechSynthesis;
+  if(!synth||deviceBroken) return online();
+  const u=talking=new SpeechSynthesisUtterance(q); u.lang='en-IN'; u.rate=.9;
+  const fail=()=>{ if(u!==talking) return; talking=null; deviceBroken=true; clearTimeout(timer); synth.cancel(); online() };
+  u.onstart=()=>clearTimeout(timer); u.onend=done;
+  u.onerror=e=>{ if(!/cancel|interrupt/.test(e.error)) fail() };
+  if(synth.speaking||synth.pending) synth.cancel();
+  synth.resume(); synth.speak(u);
+  timer=setTimeout(fail,1200); // silent device voice: switch to online
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();
 pass?load():login('');
