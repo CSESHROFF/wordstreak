@@ -1038,7 +1038,7 @@ function round(k,hearted){
       say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
       human(word.textContent); // load the recording early
       say.onclick=()=>pronounce(word.textContent,say);
-      human(word.textContent); if(cards[i+1]) human(String(front(k,cards[i+1])));
+      fetchVoice(word.textContent); if(cards[i+1]) fetchVoice(String(front(k,cards[i+1])));
       say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
       card.append(say);
     }
@@ -1129,6 +1129,12 @@ function human(text){
     .then(url=>{ if(!url) return null; const c=new Audio(url.startsWith('//')?'https:'+url:url); c.preload='auto'; ready[w]=c; return c })
     .catch(()=>{ delete recordings[w]; return null });
 }
+const clean=t=>String(t).replace(/_+/g,'').trim();
+const parts=t=>clean(t).toLowerCase().match(/[a-z][a-z'-]*/g)||[];
+function fetchVoice(text){
+  human(clean(text));
+  const p=parts(text); if(p.length>1) p.forEach(human);
+}
 function bestVoice(){
   const english=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
   const score=v=>(v.localService?20:0)+(/natural|premium|enhanced|neural/i.test(v.name)?8:0)+(/google/i.test(v.name)?4:0)
@@ -1149,6 +1155,13 @@ function tell(msg){
   const t=document.createElement('div'); t.className='toast'; t.style.cssText='top:12%;width:80%;text-align:center;font-size:15px'; t.textContent=msg;
   document.body.append(t); setTimeout(()=>t.remove(),5000);
 }
+const player=new Audio();
+function chain(list,talk,done,fail){
+  if(window.speechSynthesis) speechSynthesis.cancel();
+  let n=0; talk();
+  const next=()=>{ if(n>=list.length) return done(); player.src=list[n++].src; player.play().catch(e=>{ if(e.name!=='AbortError') fail() }) };
+  player.onended=next; next();
+}
 // no waiting inside the tap: browsers block sound that starts late
 function pronounce(text,button){
   const done=()=>button?.classList.remove('talk'), talk=()=>button?.classList.add('talk');
@@ -1161,8 +1174,12 @@ function pronounce(text,button){
     const mine=talking;
     setTimeout(()=>{ if(!began&&mine===talking){ done(); tell('No sound from the device voice ('+speechSynthesis.getVoices().length+' voices found)') } },3000);
   };
-  const clip=ready[text.trim().toLowerCase()];
-  if(!clip){ human(text); return device() }
+  const clip=ready[clean(text).toLowerCase()];
+  if(!clip){
+    const list=parts(text).map(w=>ready[w]);
+    if(list.length&&list.every(Boolean)) return chain(list,talk,done,device); // phrase: one recorded word after another
+    fetchVoice(text); return device();
+  }
   if(window.speechSynthesis) speechSynthesis.cancel();
   clip.currentTime=0; clip.onended=done; talk(); clip.play().catch(device);
 }
