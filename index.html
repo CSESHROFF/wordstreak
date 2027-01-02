@@ -1115,7 +1115,7 @@ home=function(){
   b.style.cssText='width:auto;font-size:12px;padding:4px 10px';
 };
 // ===== clearer pronunciation: human recording first, best device voice second =====
-const recordings={};
+const recordings={}, ready={};
 // order: your own file (audio/word.mp3), then a dictionary recording
 function human(text){
   const w=text.trim().toLowerCase();
@@ -1126,7 +1126,7 @@ function human(text){
     return urls.find(u=>/-uk\./.test(u))||urls.find(u=>/-us\./.test(u))||urls[0];
   });
   return recordings[w]=fetch(own,{method:'HEAD'}).then(r=>r.ok&&/audio/.test(r.headers.get('content-type'))?own:online(),online)
-    .then(url=>{ if(!url) return null; const c=new Audio(url.startsWith('//')?'https:'+url:url); c.preload='auto'; return c })
+    .then(url=>{ if(!url) return null; const c=new Audio(url.startsWith('//')?'https:'+url:url); c.preload='auto'; ready[w]=c; return c })
     .catch(()=>{ delete recordings[w]; return null });
 }
 function bestVoice(){
@@ -1145,16 +1145,26 @@ function speak(text,start,end){
   const go=()=>{ speechSynthesis.resume(); speechSynthesis.speak(u) };
   if(speechSynthesis.speaking||speechSynthesis.pending){ speechSynthesis.cancel(); setTimeout(go,80) } else go();
 }
-let asked=0;
-async function pronounce(text,button){
+function tell(msg){
+  const t=document.createElement('div'); t.className='toast'; t.style.cssText='top:12%;width:80%;text-align:center;font-size:15px'; t.textContent=msg;
+  document.body.append(t); setTimeout(()=>t.remove(),5000);
+}
+// no waiting inside the tap: browsers block sound that starts late
+function pronounce(text,button){
   const done=()=>button?.classList.remove('talk'), talk=()=>button?.classList.add('talk');
-  const mine=++asked; talk();
+  const device=()=>{
+    if(!window.speechSynthesis) { done(); return tell('No voice in this browser. Open the app in Chrome or Safari.') }
+    let began=false;
+    speak(text,talk,done);
+    talking.onstart=()=>began=true;
+    talking.onerror=e=>{ done(); if(!/cancel|interrupt/.test(e.error)) tell('Voice error: '+e.error) };
+    const mine=talking;
+    setTimeout(()=>{ if(!began&&mine===talking){ done(); tell('No sound from the device voice ('+speechSynthesis.getVoices().length+' voices found)') } },3000);
+  };
+  const clip=ready[text.trim().toLowerCase()];
+  if(!clip){ human(text); return device() }
   if(window.speechSynthesis) speechSynthesis.cancel();
-  const clip=await Promise.race([human(text),new Promise(r=>setTimeout(r,2500,null))]);
-  if(mine!==asked||(button&&!button.isConnected)) return done(); // tapped again or swiped away
-  if(!clip) return speak(text,talk,done);
-  clip.currentTime=0; clip.onended=done;
-  clip.play().catch(()=>speak(text,talk,done));
+  clip.currentTime=0; clip.onended=done; talk(); clip.play().catch(device);
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();
 pass?load():login('');
