@@ -1036,8 +1036,8 @@ function round(k,hearted){
     if(k!=='rules'){
       const say=document.createElement('button'); say.className='say'; say.title='Hear it'; say.setAttribute('aria-label','Hear it');
       say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
-      say.onclick=()=>{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(word.textContent); u.lang='en-IN';
-        u.onstart=()=>say.classList.add('talk'); u.onend=u.onerror=()=>say.classList.remove('talk'); speechSynthesis.speak(u) };
+      human(word.textContent); // load the recording early
+      say.onclick=()=>pronounce(word.textContent,say);
       say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
       card.append(say);
     }
@@ -1113,6 +1113,39 @@ home=function(){
   const b=el('button',localStorage.mute?'🔇 Sound off':'🔊 Sound on',()=>{ localStorage.mute?localStorage.removeItem('mute'):localStorage.mute=1; home() });
   b.style.cssText='width:auto;font-size:12px;padding:4px 10px';
 };
+// ===== clearer pronunciation: human recording first, best device voice second =====
+const recordings={};
+function human(text){
+  const w=text.trim().toLowerCase();
+  if(!/^[a-z'-]+$/.test(w)) return; // recordings exist only for single words
+  if(w in recordings) return;
+  recordings[w]=null;
+  fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+w).then(r=>r.ok?r.json():[]).then(list=>{
+    const urls=list.flatMap(e=>e.phonetics||[]).map(p=>p.audio).filter(Boolean);
+    const url=urls.find(u=>/-uk\./.test(u))||urls.find(u=>/-us\./.test(u))||urls[0];
+    if(url){ recordings[w]=new Audio(url.startsWith('//')?'https:'+url:url); recordings[w].preload='auto' }
+  }).catch(()=>delete recordings[w]);
+}
+function bestVoice(){
+  const english=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
+  const score=v=>(/natural|premium|enhanced|neural/i.test(v.name)?8:0)+(/google/i.test(v.name)?4:0)
+    +(/samantha|daniel|rishi|karen/i.test(v.name)?3:0)+(/en[-_]IN/i.test(v.lang)?2:/en[-_]GB/i.test(v.lang)?1:0);
+  return english.sort((a,b)=>score(b)-score(a))[0];
+}
+function speak(text,start,end){
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text.replace(/_+/g,''));
+  const v=bestVoice(); if(v){ u.voice=v; u.lang=v.lang } else u.lang='en-GB';
+  u.rate=.85; u.onstart=start||null; u.onend=u.onerror=end||null; speechSynthesis.speak(u);
+}
+function pronounce(text,button){
+  const done=()=>button?.classList.remove('talk'), talk=()=>button?.classList.add('talk');
+  const clip=recordings[text.trim().toLowerCase()];
+  if(!clip){ human(text); return speak(text,talk,done) }
+  speechSynthesis.cancel(); clip.currentTime=0; clip.onended=done; talk();
+  clip.play().catch(()=>speak(text,talk,done));
+}
+if(window.speechSynthesis) speechSynthesis.getVoices();
 pass?load():login('');
 document.head.insertAdjacentHTML('beforeend',`<style>
 main:has(>.album){display:flex;flex-direction:column;max-width:720px;height:100vh;height:100dvh;box-sizing:border-box;overflow:hidden;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 8px)}
