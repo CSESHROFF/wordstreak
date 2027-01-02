@@ -1038,6 +1038,7 @@ function round(k,hearted){
       say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
       human(word.textContent); // load the recording early
       say.onclick=()=>pronounce(word.textContent,say);
+      human(word.textContent); if(cards[i+1]) human(String(front(k,cards[i+1])));
       say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
       card.append(say);
     }
@@ -1115,34 +1116,44 @@ home=function(){
 };
 // ===== clearer pronunciation: human recording first, best device voice second =====
 const recordings={};
+// order: your own file (audio/word.mp3), then a dictionary recording
 function human(text){
   const w=text.trim().toLowerCase();
-  if(!/^[a-z'-]+$/.test(w)) return; // recordings exist only for single words
-  if(w in recordings) return;
-  recordings[w]=null;
-  fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+w).then(r=>r.ok?r.json():[]).then(list=>{
+  if(w in recordings) return recordings[w];
+  const own='audio/'+encodeURIComponent(w.replace(/\s+/g,'-'))+'.mp3';
+  const online=()=>!/^[a-z'-]+$/.test(w)?null:fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+w).then(r=>r.ok?r.json():[]).then(list=>{
     const urls=list.flatMap(e=>e.phonetics||[]).map(p=>p.audio).filter(Boolean);
-    const url=urls.find(u=>/-uk\./.test(u))||urls.find(u=>/-us\./.test(u))||urls[0];
-    if(url){ recordings[w]=new Audio(url.startsWith('//')?'https:'+url:url); recordings[w].preload='auto' }
-  }).catch(()=>delete recordings[w]);
+    return urls.find(u=>/-uk\./.test(u))||urls.find(u=>/-us\./.test(u))||urls[0];
+  });
+  return recordings[w]=fetch(own,{method:'HEAD'}).then(r=>r.ok&&/audio/.test(r.headers.get('content-type'))?own:online(),online)
+    .then(url=>{ if(!url) return null; const c=new Audio(url.startsWith('//')?'https:'+url:url); c.preload='auto'; return c })
+    .catch(()=>{ delete recordings[w]; return null });
 }
 function bestVoice(){
   const english=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
-  const score=v=>(/natural|premium|enhanced|neural/i.test(v.name)?8:0)+(/google/i.test(v.name)?4:0)
+  const score=v=>(v.localService?20:0)+(/natural|premium|enhanced|neural/i.test(v.name)?8:0)+(/google/i.test(v.name)?4:0)
     +(/samantha|daniel|rishi|karen/i.test(v.name)?3:0)+(/en[-_]IN/i.test(v.lang)?2:/en[-_]GB/i.test(v.lang)?1:0);
   return english.sort((a,b)=>score(b)-score(a))[0];
 }
+let talking; // keeps the utterance alive until it finishes
 function speak(text,start,end){
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text.replace(/_+/g,''));
+  if(!window.speechSynthesis) return end&&end();
+  const u=talking=new SpeechSynthesisUtterance(text.replace(/_+/g,''));
   const v=bestVoice(); if(v){ u.voice=v; u.lang=v.lang } else u.lang='en-GB';
-  u.rate=.85; u.onstart=start||null; u.onend=u.onerror=end||null; speechSynthesis.speak(u);
+  u.rate=.85; u.onend=u.onerror=end||null;
+  start&&start(); // pulse at once so the tap is felt
+  const go=()=>{ speechSynthesis.resume(); speechSynthesis.speak(u) };
+  if(speechSynthesis.speaking||speechSynthesis.pending){ speechSynthesis.cancel(); setTimeout(go,80) } else go();
 }
-function pronounce(text,button){
+let asked=0;
+async function pronounce(text,button){
   const done=()=>button?.classList.remove('talk'), talk=()=>button?.classList.add('talk');
-  const clip=recordings[text.trim().toLowerCase()];
-  if(!clip){ human(text); return speak(text,talk,done) }
-  speechSynthesis.cancel(); clip.currentTime=0; clip.onended=done; talk();
+  const mine=++asked; talk();
+  if(window.speechSynthesis) speechSynthesis.cancel();
+  const clip=await Promise.race([human(text),new Promise(r=>setTimeout(r,2500,null))]);
+  if(mine!==asked||(button&&!button.isConnected)) return done(); // tapped again or swiped away
+  if(!clip) return speak(text,talk,done);
+  clip.currentTime=0; clip.onended=done;
   clip.play().catch(()=>speak(text,talk,done));
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();
