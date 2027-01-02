@@ -59,20 +59,33 @@ function login(msg){
   el('button','Log in',()=>{pass=$('p').value;load()}); el('p',msg);
 }
 async function load(){
-  try{ const r=await call('/data'); S=r.state; vapid=r.vapid; localStorage.pass=pass; home() }
+  try{ const r=await call('/data'); S=r.state; vapid=r.vapid; localStorage.pass=pass;
+    if(localStorage.pending){ S=JSON.parse(localStorage.pending); save() } // unsent work from last time
+    home() }
   catch(e){ login(e===401?'Wrong password.':'Cannot reach the server. Check your internet and the Worker URL.') }
 }
-let running=null, dirty=false;
+// saves are grouped (one upload after a few seconds) and backed up on the phone until the server has them
+let running=null, dirty=false, saveTimer, warned=false;
 function save(){
   dirty=true;
-  if(!running) running=sendAll().finally(()=>{ running=null; if(dirty&&S) save() });
+  try{ localStorage.pending=JSON.stringify(S) }catch(e){}
+  clearTimeout(saveTimer); saveTimer=setTimeout(flush,3000);
   return Promise.resolve(); // the screen never waits
 }
-async function sendAll(){
-  while(dirty&&S){ dirty=false;
-    try{ await call('/data','PUT',S) }catch(e){ dirty=true; alert('Not saved. Check your internet, then tap OK to retry.') } }
+function flush(){
+  clearTimeout(saveTimer);
+  if(!running&&dirty&&S) running=sendAll().finally(()=>running=null);
+  return running||Promise.resolve();
 }
-window.addEventListener('beforeunload',e=>{ if(running) e.preventDefault() });
+async function sendAll(){
+  while(dirty){ dirty=false;
+    try{ await call('/data','PUT',S); warned=false; if(!dirty) delete localStorage.pending }
+    catch(e){ dirty=true; if(!warned){ warned=true; alert('Not saved yet. It is kept on this phone and will be retried.') }
+      saveTimer=setTimeout(flush,15000); return } }
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) flush() });
+window.addEventListener('online',flush);
+window.addEventListener('beforeunload',e=>{ if(dirty||running){ flush(); e.preventDefault() } });
 function streak(){
   let n=0, prev;
   for(const d of S.done){ n = prev && diff(prev,d)<=4 ? n+1 : 1; prev=d }
@@ -143,7 +156,7 @@ async function remind(){
   if(await Notification.requestPermission()!=='granted') return alert('Allow notifications in your phone settings.');
   const reg=await navigator.serviceWorker.ready;
   const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapid});
-  S.sub=sub.toJSON(); await save(); alert('Reminder is on.');
+  S.sub=sub.toJSON(); save(); await flush(); alert('Reminder is on.');
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
@@ -1012,6 +1025,12 @@ function round(k,hearted){
     const mean=k==='rules'?explain(x.x):document.createElement('div');
     if(k!=='rules'){ mean.className='pm'; mean.textContent=x.m }
     card.append(word,mean);
+    stopVoice();
+    const say=document.createElement('button'); say.className='say'; say.title='Hear it'; say.setAttribute('aria-label','Hear it');
+    say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.500 8.500 0 0 1 0 12"/></svg>';
+    say.onclick=()=>pronounce(k==='rules'?word.textContent+'. '+mean.innerText:k==='preps'?x.w+' '+x.p:word.textContent,say);
+    say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
+    card.append(say);
     card.dataset.c=i%5;
     const ico=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
     const marks=[['like','I know it',true,'❤️','M12 20S3 14.500 3 8.500A4.500 4.500 0 0 1 12 6a4.500 4.500 0 0 1 9 2.500C21 14.500 12 20 12 20z'],
@@ -1034,14 +1053,6 @@ function round(k,hearted){
     card.oncontextmenu=e=>e.preventDefault();
     card.onkeydown=e=>{ if(e.key==='ArrowRight') go(1); if(e.key==='ArrowLeft') go(-1); };
     el('p',`${i+1} of ${cards.length} · Swipe ⇆ for more`).style.cssText='font-size:13px;text-align:center;opacity:.7';
-    if(k!=='rules'){
-      const say=document.createElement('button'); say.className='say'; say.title='Hear it'; say.setAttribute('aria-label','Hear it');
-      say.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path class="w1" d="M15 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>';
-      human(word.textContent); // load the recording early
-      say.onclick=()=>pronounce(word.textContent,say);
-      say.onkeydown=e=>{ if(e.key==='Enter'||e.key===' ') e.stopPropagation() };
-      card.append(say);
-    }
     card.focus({preventScroll:true});
   })();
 }
@@ -1117,25 +1128,37 @@ home=function(){
 // ===== clearer pronunciation: human recording first, best device voice second =====
 // one tap: device voice reads the whole phrase; online voice only if the device has none
 const player=new Audio(); let deviceBroken=false, talking, timer;
+function stopVoice(){
+  talking=null; clearTimeout(timer); player.onended=null; player.pause(); window.speechSynthesis?.cancel();
+  document.querySelectorAll('.say.talk').forEach(x=>x.classList.remove('talk'));
+}
+// reads long text sentence by sentence so nothing gets cut off; tap again to stop
+let turn=0;
 function pronounce(text,button){
-  const q=String(text).replace(/_+/g,'').replace(/\s+/g,' ').trim(); if(!q) return;
-  const done=()=>button?.classList.remove('talk');
-  clearTimeout(timer); player.pause(); document.querySelectorAll('.say.talk').forEach(b=>b.classList.remove('talk'));
+  const stop=button?.classList.contains('talk'); stopVoice(); const mine=++turn;
+  if(stop) return;
+  const parts=String(text).replace(/_+/g,'').replace(/\s+/g,' ').trim().match(/.{1,180}(?=\s|$)|\S{1,180}/g)||[];
   button?.classList.add('talk');
-  const online=()=>{
-    player.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-IN&q='+encodeURIComponent(q.slice(0,200));
-    player.onended=done;
-    player.play().catch(e=>{ if(e.name==='AbortError') return; done(); alert('Sound could not play. Check your internet and media volume.') });
+  let n=0;
+  const next=()=>{
+    if(mine!==turn) return;
+    if(n>=parts.length||(button&&!button.isConnected)) return button?.classList.remove('talk');
+    const q=parts[n++].trim();
+    const online=()=>{
+      player.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en-IN&q='+encodeURIComponent(q);
+      player.onended=next;
+      player.play().catch(e=>{ if(e.name==='AbortError'||mine!==turn) return; stopVoice(); alert('Sound could not play. Check your internet and media volume.') });
+    };
+    const synth=window.speechSynthesis;
+    if(!synth||deviceBroken) return online();
+    const u=talking=new SpeechSynthesisUtterance(q); u.lang='en-IN'; u.rate=.9;
+    const fail=()=>{ if(u!==talking) return; talking=null; deviceBroken=true; clearTimeout(timer); synth.cancel(); online() };
+    u.onstart=()=>clearTimeout(timer); u.onend=()=>{ if(u===talking) next() };
+    u.onerror=e=>{ if(!/cancel|interrupt/.test(e.error)) fail() };
+    const go=()=>{ if(mine!==turn) return; synth.resume(); synth.speak(u); timer=setTimeout(fail,1500) };
+    n===1?setTimeout(go,60):go(); // brief pause after stopping old speech
   };
-  const synth=window.speechSynthesis;
-  if(!synth||deviceBroken) return online();
-  const u=talking=new SpeechSynthesisUtterance(q); u.lang='en-IN'; u.rate=.9;
-  const fail=()=>{ if(u!==talking) return; talking=null; deviceBroken=true; clearTimeout(timer); synth.cancel(); online() };
-  u.onstart=()=>clearTimeout(timer); u.onend=done;
-  u.onerror=e=>{ if(!/cancel|interrupt/.test(e.error)) fail() };
-  if(synth.speaking||synth.pending) synth.cancel();
-  synth.resume(); synth.speak(u);
-  timer=setTimeout(fail,1200); // silent device voice: switch to online
+  next();
 }
 if(window.speechSynthesis) speechSynthesis.getVoices();
 pass?load():login('');
